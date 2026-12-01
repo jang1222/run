@@ -75,11 +75,24 @@
   .field { margin-bottom:14px; }
   .field label { display:block; font-size:var(--fs-sm); color:var(--ink-soft); margin-bottom:5px; font-weight:600; }
   .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  input[type="date"],input[type="number"],input[type="text"],input[type="email"],input[type="password"],select {
+  input[type="date"],input[type="number"],input[type="text"],input[type="email"],input[type="password"],select,textarea {
     width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px;
     background:var(--bg); color:var(--ink); font-size:var(--fs-md); font-family:inherit;
   }
   input[type="range"] { width:100%; accent-color:var(--accent); }
+  textarea { resize:vertical; min-height:88px; line-height:1.5; }
+  textarea:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .view-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:var(--indigo-soft); color:var(--indigo); border-radius:var(--radius); padding:10px 14px; margin-bottom:14px; font-size:var(--fs-sm); }
+  .view-banner b { font-weight:700; }
+  .view-banner a { color:inherit; font-weight:600; }
+  .tab-dot { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px; background:var(--red); color:#fff; font-size:11px; line-height:18px; text-align:center; vertical-align:1px; }
+  .coach-card { border-left:4px solid var(--accent); }
+  .coach-item { padding:10px 0; border-top:1px solid var(--line); }
+  .coach-item:first-child { border-top:none; padding-top:0; }
+  .coach-meta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:var(--fs-xs); color:var(--ink-soft); margin-bottom:3px; }
+  .coach-body { white-space:pre-wrap; margin:0; }
+  .coach-del { margin-left:auto; background:none; border:none; color:var(--red); font:inherit; font-size:var(--fs-xs); cursor:pointer; padding:2px 4px; }
+  .coach-form { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
   .segmented { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   .segmented button { flex:1; padding:9px 6px; border:none; background:var(--bg); color:var(--ink-soft); font-size:var(--fs-sm); font-weight:600; cursor:pointer; font-family:inherit; border-right:1px solid var(--line); }
   .segmented button:last-child { border-right:none; }
@@ -320,6 +333,11 @@
 <body>
 <div class="shell">
 
+  <div class="view-banner" id="viewBanner" hidden>
+    <span><b>관리자 보기</b> · <span id="viewEmail"></span> 회원의 화면입니다. 여기서 바꾼 내용은 저장되지 않습니다.</span>
+    <a href="admin.html">회원 관리로 돌아가기</a>
+  </div>
+
   <div class="topbar">
     <div class="brand">
       <div class="mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 15h3l2-6 3 8 2-11 2 9h4"/></svg></div>
@@ -336,7 +354,7 @@
     <button data-tab="profile" class="active">프로필</button>
     <button data-tab="setup">설정</button>
     <button data-tab="program">프로그램</button>
-    <button data-tab="dash">현황판</button>
+    <button data-tab="dash">현황판<span class="tab-dot" id="coachDot" hidden></span></button>
   </nav>
 
   <!-- PROFILE -->
@@ -588,6 +606,14 @@
 
   <!-- DASHBOARD -->
   <div id="tab-dash" class="tabpanel" style="display:none;">
+    <div class="card coach-card" id="coachCard" hidden>
+      <h2>코치 코멘트</h2>
+      <div id="coachList"></div>
+      <form class="coach-form" id="coachForm" hidden>
+        <div class="field"><label for="coachText" id="coachLabel">코멘트 남기기</label><textarea id="coachText" maxlength="2000" placeholder="예: 이번 주는 통증 기록이 있어 롱런을 20분 줄여 보세요."></textarea></div>
+        <button class="btn" type="submit" id="coachSend">코멘트 남기기</button>
+      </form>
+    </div>
     <div id="dashEmpty" class="card"><div class="empty">먼저 프로필을 선택하고 '설정' 탭에서 계산해 주세요.</div></div>
     <div id="dashContent" style="display:none;">
       <div class="card">
@@ -681,9 +707,11 @@
   var enabled = !!(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase && window.supabase.createClient);
   var client = null;
   if(enabled){ try { client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); } catch(e){ enabled = false; } }
-  var Cloud = { enabled: enabled, user: null };
+  var Cloud = { enabled: enabled, user: null, viewId: null, viewOnly: false };
   window.Cloud = Cloud;
   if(!enabled) return;
+  // 관리자가 admin.html 에서 '회원 화면 보기'로 들어오면 ?view=회원ID 가 붙는다.
+  var viewParam = new URLSearchParams(location.search).get("view");
 
   var gate = document.getElementById("authGate");
   var form = document.getElementById("authForm");
@@ -762,8 +790,12 @@
       if(admitted === u.id) return;
       admitted = u.id; Cloud.user = u;
       var lb = el("logoutBtn"); lb.hidden = false; lb.title = u.email || "";
-      setSync("✓ 저장됨");
-      inHandlers.forEach(function(f){ f(u); });
+      if(!viewParam){ setSync("✓ 저장됨"); inHandlers.forEach(function(f){ f(u); }); return; }
+      client.from("admins").select("user_id").eq("user_id", u.id).maybeSingle().then(function(a){
+        if(a.data){ Cloud.viewOnly = true; Cloud.viewId = viewParam; setSync("보기 전용"); }
+        else { history.replaceState(null, "", location.pathname); viewParam = null; setSync("✓ 저장됨"); }
+        inHandlers.forEach(function(f){ f(u); });
+      });
     }).catch(function(err){ if(current===u){ showPending("pending", u.email || ""); setMsg(korean(err), true); } });
   }
   function setUser(u){
@@ -786,10 +818,28 @@
     client.auth.getSession().then(function(r){ setUser(r.data.session ? r.data.session.user : null); })
       .catch(function(err){ setUser(null); setMsg(korean(err), true); });
   };
+  function subjectId(){ return Cloud.viewOnly ? Cloud.viewId : Cloud.user.id; }
   Cloud.load = function(){
-    return client.from("app_state").select("data").eq("user_id", Cloud.user.id).maybeSingle()
+    return client.from("app_state").select("data,email").eq("user_id", subjectId()).maybeSingle()
       .then(function(r){ if(r.error) throw r.error; return r.data; });
   };
+  Cloud.memberEmail = function(){
+    return client.from("members").select("email").eq("user_id", subjectId()).maybeSingle()
+      .then(function(r){ return r.data ? r.data.email : ""; });
+  };
+  Cloud.loadComments = function(){
+    return client.from("comments").select("id,profile_id,body,created_at,read_at").eq("member_id", subjectId())
+      .order("created_at", { ascending:false }).limit(50)
+      .then(function(r){ if(r.error) throw r.error; return r.data || []; });
+  };
+  Cloud.addComment = function(profileId, body){
+    return client.from("comments").insert({ member_id: subjectId(), profile_id: profileId || null, body: body })
+      .then(function(r){ if(r.error) throw r.error; });
+  };
+  Cloud.deleteComment = function(id){
+    return client.from("comments").delete().eq("id", id).then(function(r){ if(r.error) throw r.error; });
+  };
+  Cloud.markRead = function(){ return client.rpc("mark_comments_read"); };
   function flush(){
     if(!pending || !Cloud.user || saving) return Promise.resolve();
     var payload = { user_id: Cloud.user.id, email: Cloud.user.email, data: pending, updated_at: new Date().toISOString() };
@@ -802,6 +852,7 @@
     }).catch(function(){ saving = false; pending = pending || payload.data; setSync("저장 실패 · 오프라인", true); });
   }
   Cloud.queueSave = function(state){
+    if(Cloud.viewOnly) return;
     pending = JSON.parse(JSON.stringify(state));
     setSync("저장 중…");
     clearTimeout(timer); timer = setTimeout(flush, 800);
@@ -845,6 +896,7 @@
     return { profiles:{}, activeId:null, data:{} };
   }
   function saveState(){
+    if(window.Cloud && window.Cloud.viewOnly) return;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){}
     if(window.Cloud && window.Cloud.user) window.Cloud.queueSave(state);
   }
@@ -1795,6 +1847,7 @@
   }
 
   function renderDashboard(){
+    renderComments();
     var d = getActiveData();
     var s = d ? d.settings : null;
     if(!s){ document.getElementById("dashEmpty").style.display="block"; document.getElementById("dashContent").style.display="none"; return; }
@@ -1882,7 +1935,8 @@
     document.querySelectorAll(".tabpanel").forEach(function(p){ p.style.display="none"; });
     document.getElementById("tab-"+name).style.display="block";
     document.querySelectorAll("#tabnav button").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-tab")===name); });
-    if(name==="dash") renderDashboard();
+    dashOpen = name==="dash";
+    if(name==="dash"){ renderDashboard(); markSeen(); }
     if(name==="setup") renderSetupBody();
     if(name==="program"){
       var cw = document.getElementById("currentWeek");
@@ -1904,14 +1958,85 @@
     state = s || emptyState();
     if(!state.profiles) state.profiles = {};
     if(!state.data) state.data = {};
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){}
+    if(!(window.Cloud && window.Cloud.viewOnly)){ try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){} }
     editingProfileId = null;
     document.getElementById("profileFormCard").style.display = "none";
     renderAll();
   }
+  // ---------- 코치 코멘트 ----------
+  var comments = [], commentsLoaded = false, dashOpen = false;
+  function fmtWhen(iso){ var d = new Date(iso); return (d.getMonth()+1)+"월 "+d.getDate()+"일 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+  function visibleComments(){ return comments.filter(function(c){ return !c.profile_id || c.profile_id===state.activeId || !state.profiles[c.profile_id]; }); }
+  function renderComments(){
+    var C = window.Cloud, card = document.getElementById("coachCard");
+    if(!C || !C.user || !commentsLoaded){ card.hidden = true; document.getElementById("coachDot").hidden = true; return; }
+    var admin = C.viewOnly, list = visibleComments();
+    var unread = comments.filter(function(c){ return !c.read_at; }).length;
+    var dot = document.getElementById("coachDot");
+    dot.hidden = admin || !unread || dashOpen; dot.textContent = unread;
+    card.hidden = !admin && !list.length;
+    document.getElementById("coachForm").hidden = !admin;
+    var p = getActiveProfile();
+    document.getElementById("coachLabel").textContent = p ? "'"+p.name+"' 프로필에 코멘트 남기기" : "코멘트 남기기";
+    var box = document.getElementById("coachList");
+    box.innerHTML = "";
+    if(!list.length){ box.innerHTML = '<p class="hint" style="margin:0;">아직 남긴 코멘트가 없습니다.</p>'; return; }
+    list.forEach(function(c){
+      var item = document.createElement("div"); item.className = "coach-item";
+      var meta = document.createElement("div"); meta.className = "coach-meta";
+      meta.appendChild(document.createTextNode(fmtWhen(c.created_at)));
+      if(c.profile_id && state.profiles[c.profile_id]){ var pb = document.createElement("span"); pb.className = "badge intermediate"; pb.textContent = state.profiles[c.profile_id].name; meta.appendChild(pb); }
+      if(!c.read_at){ var nb = document.createElement("span"); nb.className = "badge warn"; nb.textContent = admin ? "회원이 아직 안 읽음" : "새 코멘트"; meta.appendChild(nb); }
+      else if(admin){ var rb = document.createElement("span"); rb.className = "badge ok"; rb.textContent = "읽음"; meta.appendChild(rb); }
+      if(admin){
+        var del = document.createElement("button"); del.type = "button"; del.className = "coach-del"; del.textContent = "삭제";
+        del.addEventListener("click", function(){ askConfirm("이 코멘트를 삭제할까요?", function(){ C.deleteComment(c.id).then(refreshComments).catch(function(){ notify("삭제하지 못했습니다."); }); }); });
+        meta.appendChild(del);
+      }
+      var body = document.createElement("p"); body.className = "coach-body"; body.textContent = c.body;
+      item.appendChild(meta); item.appendChild(body); box.appendChild(item);
+    });
+  }
+  function refreshComments(){
+    var C = window.Cloud;
+    if(!C || !C.user) return Promise.resolve();
+    return C.loadComments().then(function(list){
+      comments = list; commentsLoaded = true; renderComments();
+      if(dashOpen) markSeen();
+    }).catch(function(){ commentsLoaded = false; renderComments(); });
+  }
+  function markSeen(){
+    var C = window.Cloud;
+    if(!C || !C.user || C.viewOnly) return;
+    if(!comments.some(function(c){ return !c.read_at; })) return;
+    C.markRead().then(function(){ document.getElementById("coachDot").hidden = true; });
+  }
+  document.getElementById("coachForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var t = document.getElementById("coachText"), body = t.value.trim(), btn = document.getElementById("coachSend");
+    if(!body){ notify("코멘트 내용을 입력하세요."); return; }
+    btn.disabled = true;
+    window.Cloud.addComment(state.activeId, body).then(function(){
+      btn.disabled = false; t.value = ""; notify("코멘트를 남겼습니다."); return refreshComments();
+    }).catch(function(err){ btn.disabled = false; notify("코멘트를 남기지 못했습니다: "+((err && err.message) || err)); });
+  });
+  document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="visible") refreshComments(); });
+
   function bootCloud(){
     var Cloud = window.Cloud;
     Cloud.onSignedIn(function(user){
+      refreshComments();
+      if(Cloud.viewOnly){
+        document.getElementById("viewBanner").hidden = false;
+        Cloud.memberEmail().then(function(em){ document.getElementById("viewEmail").textContent = em || "선택한"; });
+        Cloud.load().then(function(row){
+          var s = row && row.data ? row.data : emptyState(Cloud.viewId);
+          if(!s.activeId && s.profiles){ s.activeId = Object.keys(s.profiles)[0] || null; }
+          applyState(s);
+          switchTab(s.activeId && s.data && s.data[s.activeId] && s.data[s.activeId].settings ? "dash" : "profile");
+        }).catch(function(){ notify("회원 기록을 불러오지 못했습니다."); });
+        return;
+      }
       Cloud.load().then(function(row){
         if(row && row.data && Object.keys(row.data).length){ row.data.ownerUid = user.id; applyState(row.data); return; }
         var n = Object.keys(state.profiles).length;
@@ -1926,6 +2051,7 @@
       }).catch(function(e){ notify("기록을 불러오지 못했습니다. 잠시 뒤 새로고침하세요."); });
     });
     Cloud.onSignedOut(function(){
+      comments = []; commentsLoaded = false;
       try { localStorage.removeItem(STORE_KEY); } catch(e){}
       applyState(emptyState()); switchTab("profile");
     });

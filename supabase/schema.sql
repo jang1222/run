@@ -1,4 +1,4 @@
--- 러닝 주기화 플래너: 회원 기록 저장 + 관리자 열람
+-- 러닝 주기화 플래너: 회원 기록 저장 + 관리자 열람·승인·코멘트
 -- Supabase 대시보드 → SQL Editor 에 전체를 붙여넣고 Run 하세요. 여러 번 실행해도 안전합니다.
 
 -- 1) 관리자 목록
@@ -152,6 +152,50 @@ grant execute on function public.is_approved() to authenticated;
 grant execute on function public.my_status() to authenticated;
 revoke execute on function public.set_member_status(uuid, text) from public, anon;
 grant execute on function public.set_member_status(uuid, text) to authenticated;
+
+-- 4-1) 관리자 코멘트: 관리자가 회원(프로필)에게 남기고, 회원은 자기 것만 읽는다
+create table if not exists public.comments (
+  id bigint generated always as identity primary key,
+  member_id uuid not null references auth.users (id) on delete cascade,
+  profile_id text,
+  body text not null check (char_length(body) between 1 and 2000),
+  author_id uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index if not exists comments_member_idx on public.comments (member_id, created_at desc);
+alter table public.comments enable row level security;
+
+drop policy if exists "comments_select" on public.comments;
+drop policy if exists "comments_insert" on public.comments;
+drop policy if exists "comments_delete" on public.comments;
+
+create policy "comments_select" on public.comments
+  for select to authenticated
+  using (public.is_admin() or (member_id = auth.uid() and public.is_approved()));
+
+create policy "comments_insert" on public.comments
+  for insert to authenticated
+  with check (public.is_admin() and author_id = auth.uid());
+
+create policy "comments_delete" on public.comments
+  for delete to authenticated
+  using (public.is_admin());
+
+-- 회원은 코멘트 내용을 바꿀 수 없고, 이 함수로 "읽음" 표시만 한다
+create or replace function public.mark_comments_read()
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.comments set read_at = now()
+   where member_id = auth.uid() and read_at is null;
+$$;
+
+grant select, insert, delete on public.comments to authenticated;
+revoke execute on function public.mark_comments_read() from public, anon;
+grant execute on function public.mark_comments_read() to authenticated;
 
 -- 5) 관리자 지정: 관리자로 쓸 이메일로 앱에서 먼저 회원가입한 뒤,
 --    아래 두 줄의 이메일을 바꿔서 따로 실행하세요.

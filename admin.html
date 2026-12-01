@@ -62,7 +62,7 @@
   .btn.secondary { background:var(--surface-2); color:var(--ink); }
   .btn.block { width:100%; min-height:46px; font-size:var(--fs-md); }
   .btn:disabled { opacity:.6; cursor:default; }
-  input[type="email"], input[type="password"], input[type="search"], select { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; font-size:var(--fs-md); }
+  input[type="email"], input[type="password"], input[type="search"], select, textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; font-size:var(--fs-md); }
   .field { margin-bottom:14px; }
   .field label { display:block; font-size:var(--fs-sm); color:var(--ink-soft); font-weight:600; margin-bottom:5px; }
   .panel { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:14px; min-width:0; }
@@ -82,6 +82,18 @@
   .actions { display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
   .btn.small { min-height:34px; padding:5px 12px; font-size:var(--fs-xs); }
   .btn.danger { background:var(--red-soft); color:var(--red); }
+  a.btn { text-decoration:none; }
+  textarea { resize:vertical; min-height:80px; line-height:1.5; }
+  .cmt-block { border-top:1px solid var(--line); padding-top:14px; margin-top:14px; }
+  .cmt-block h3 { margin:0 0 8px; font-size:var(--fs-md); }
+  .cmt { padding:9px 0; border-top:1px solid var(--line); }
+  .cmt:first-of-type { border-top:none; }
+  .cmt-meta { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:var(--fs-xs); color:var(--ink-soft); }
+  .cmt-body { white-space:pre-wrap; margin:3px 0 0; font-size:var(--fs-sm); }
+  .cmt-del { margin-left:auto; background:none; border:none; color:var(--red); font:inherit; font-size:var(--fs-xs); cursor:pointer; }
+  .cmt-form { display:grid; gap:8px; margin-top:12px; }
+  .cmt-form .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .cmt-form select { width:auto; }
   #pendingPanel { border-color:var(--amber); }
   /* 표 */
   .table-wrap { overflow-x:auto; }
@@ -302,6 +314,7 @@
     if(st0!=="approved") acts += '<button class="btn small" type="button" data-act="approved" data-id="'+esc(r.user_id)+'">승인</button>';
     if(st0==="pending") acts += '<button class="btn small danger" type="button" data-act="rejected" data-id="'+esc(r.user_id)+'">거절</button>';
     if(st0==="approved") acts += '<button class="btn small danger" type="button" data-act="rejected" data-id="'+esc(r.user_id)+'">승인 취소</button>';
+    acts = '<a class="btn small secondary" href="index.html?view='+encodeURIComponent(r.user_id)+'" target="_blank" rel="noopener">회원 화면 보기</a>' + acts;
     var html = '<div class="detail-head"><div><h2>'+esc(r.email || "(이메일 없음)")+' '+statusChip(r._s)+'</h2><div class="meta">가입 '+esc(fmtStamp(r.created_at))+' · 마지막 저장 '+esc(fmtStamp(r.updated_at))+' · 회원 ID <span class="mono">'+esc(r.user_id)+'</span></div></div><div class="actions">'+acts+'</div></div>';
     var ids = Object.keys(profiles);
     if(!ids.length) html += '<div class="empty">아직 만든 프로필이 없습니다.</div>';
@@ -340,8 +353,51 @@
       });
       html += '</tbody></table></div></div>';
     });
+    var opts = '<option value="">모든 프로필</option>' + ids.map(function(id){ return '<option value="'+esc(id)+'"'+(d.activeId===id?' selected':'')+'>'+esc((profiles[id]||{}).name || "이름 없음")+'</option>'; }).join("");
+    html += '<div class="cmt-block"><h3>코치 코멘트</h3><div id="cmtList"><p class="hint">불러오는 중…</p></div>' +
+      '<form class="cmt-form" id="cmtForm"><textarea id="cmtText" maxlength="2000" placeholder="회원 현황판 맨 위에 보입니다. 예: 이번 주 피로도가 높아요. 목요일 템포런은 쉬어 가세요."></textarea>' +
+      '<div class="row">'+(ids.length ? '<select id="cmtProfile" aria-label="코멘트를 받을 프로필">'+opts+'</select>' : '')+'<button class="btn small" type="submit">코멘트 남기기</button></div></form></div>';
     $("detail").innerHTML = html;
+    loadComments(r);
   }
+  var cmtSeq = 0;
+  function loadComments(r){
+    var my = ++cmtSeq, profiles = (r.data && r.data.profiles) || {};
+    client.from("comments").select("id,profile_id,body,created_at,read_at").eq("member_id", r.user_id).order("created_at", { ascending:false }).limit(50).then(function(res){
+      if(my !== cmtSeq || !$("cmtList")) return;
+      if(res.error){ $("cmtList").innerHTML = '<p class="hint">코멘트를 불러오지 못했습니다: '+esc(res.error.message)+'</p>'; return; }
+      var list = res.data || [];
+      $("cmtList").innerHTML = list.length ? list.map(function(c){
+        var pn = c.profile_id ? ((profiles[c.profile_id]||{}).name || "삭제된 프로필") : "모든 프로필";
+        return '<div class="cmt"><div class="cmt-meta"><span>'+esc(fmtStamp(c.created_at))+'</span><span class="chip mute">'+esc(pn)+'</span>' +
+          (c.read_at ? '<span class="chip ok">읽음</span>' : '<span class="chip warn">안 읽음</span>') +
+          '<button class="cmt-del" type="button" data-cmt="'+esc(c.id)+'">삭제</button></div><p class="cmt-body">'+esc(c.body)+'</p></div>';
+      }).join("") : '<p class="hint" style="margin:0;">아직 남긴 코멘트가 없습니다.</p>';
+    });
+  }
+  document.addEventListener("submit", function(e){
+    if(e.target.id !== "cmtForm") return;
+    e.preventDefault();
+    var r = rows.filter(function(x){ return x.user_id===selected; })[0];
+    var body = $("cmtText").value.trim();
+    if(!r || !body) return;
+    var btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+    client.from("comments").insert({ member_id:r.user_id, profile_id:($("cmtProfile") && $("cmtProfile").value) || null, body:body }).then(function(res){
+      btn.disabled = false;
+      if(res.error){ alertBox("코멘트를 남기지 못했습니다: "+res.error.message); return; }
+      $("cmtText").value = ""; loadComments(r);
+    });
+  });
+  document.addEventListener("click", function(e){
+    var b = e.target.closest("button[data-cmt]");
+    if(!b) return;
+    var r = rows.filter(function(x){ return x.user_id===selected; })[0];
+    b.disabled = true;
+    client.from("comments").delete().eq("id", Number(b.getAttribute("data-cmt"))).then(function(res){
+      if(res.error){ b.disabled = false; alertBox("삭제하지 못했습니다: "+res.error.message); return; }
+      if(r) loadComments(r);
+    });
+  });
   function renderPending(){
     var list = rows.filter(function(r){ return r._s.status==="pending"; });
     $("pendingPanel").hidden = !list.length;
