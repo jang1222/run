@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>러닝 주기화 플래너</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* 레이아웃: 한 열 780px, 상단 고정 탭. 이번 주 계획이 주인공이고 참고 정보는 접어 둔다. */
+  :root {
+    --bg: #F1F3F1; --surface: #FFFFFF; --surface-2: #E9EDEA;
+    --ink: #182225; --ink-soft: #4B5A5E; --line: #D8DEDA;
+    --accent: #0E6E68; --accent-soft: #DCEEEB; --on-accent: #FFFFFF;
+    --amber: #A86F1E; --amber-soft: #F5E7CE;
+    --red: #B5402F; --red-soft: #F6DFDA;
+    --green: #2F7A45; --green-soft: #DCEEE0;
+    --indigo: #4B4F9E; --indigo-soft: #E3E4F4;
+    --z1: #8FB1AE; --z2: #4E9490; --z3: #D3A253; --z4: #B97A22; --z5a: #DB7A68; --z5b: #C24A3B; --z5c: #8E2A1E;
+    --shadow: 0 1px 2px rgba(20,30,30,.06); --radius: 10px;
+    --font: "IBM Plex Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    /* 글자 크기 5단계 */
+    --fs-xs: 12px; --fs-sm: 14px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 24px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12191A; --surface: #1B2426; --surface-2: #223030;
+      --ink: #E7EEEC; --ink-soft: #A7B6B3; --line: #2E3D3D;
+      --accent: #4FBAB1; --accent-soft: #1E3634; --on-accent: #0E1A1A;
+      --amber: #E3AA55; --amber-soft: #3A2E17;
+      --red: #E37A6B; --red-soft: #3A211E;
+      --green: #6FC084; --green-soft: #1E3323;
+      --indigo: #A3A7EC; --indigo-soft: #26284A;
+      --z1: #6F908D; --z2: #4FBAB1; --z3: #E8C27F; --z4: #E3AA55; --z5a: #F0A193; --z5b: #E37A6B; --z5c: #C2523F;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12191A; --surface: #1B2426; --surface-2: #223030;
+    --ink: #E7EEEC; --ink-soft: #A7B6B3; --line: #2E3D3D;
+    --accent: #4FBAB1; --accent-soft: #1E3634; --on-accent: #0E1A1A;
+    --amber: #E3AA55; --amber-soft: #3A2E17;
+    --red: #E37A6B; --red-soft: #3A211E;
+    --green: #6FC084; --green-soft: #1E3323;
+    --indigo: #A3A7EC; --indigo-soft: #26284A;
+    --z1: #6F908D; --z2: #4FBAB1; --z3: #E8C27F; --z4: #E3AA55; --z5a: #F0A193; --z5b: #E37A6B; --z5c: #C2523F;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; }
+  body { background:var(--bg); color:var(--ink); font-family:var(--font); font-size:var(--fs-md); line-height:1.6; min-height:100vh; word-break:keep-all; overflow-wrap:break-word; }
+  .mono { font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
+  h1,h2,h3 { font-family:var(--font); font-weight:700; letter-spacing:-0.01em; text-wrap:balance; }
+  b { font-weight:600; }
+  .shell { max-width:780px; margin:0 auto; padding-block:18px 70px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+  .topbar { display:flex; align-items:center; justify-content:space-between; padding:4px 2px 16px; gap:8px; }
+  .topbar .brand { display:flex; align-items:center; gap:10px; min-width:0; }
+  .brand .mark { width:34px; height:34px; border-radius:9px; background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .brand .mark svg { width:20px; height:20px; }
+  .brand h1 { font-size:var(--fs-lg); margin:0; line-height:1.3; }
+  .brand .sub { font-size:var(--fs-xs); color:var(--ink-soft); }
+  .profile-pill { flex-shrink:0; padding:7px 12px; border-radius:20px; background:var(--surface-2); font-size:var(--fs-sm); font-weight:600; color:var(--ink); cursor:pointer; border:none; font-family:inherit; white-space:nowrap; }
+  body::before { content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top, 0px); z-index:10; background:var(--bg); }
+  nav.tabs { display:flex; gap:4px; background:var(--surface-2); padding:4px; border-radius:12px; margin-bottom:18px; overflow-x:auto; position:sticky; top:calc(env(safe-area-inset-top, 0px) + 8px); z-index:5; }
+  nav.tabs button { flex:1; min-width:max-content; padding:9px 12px; border:none; border-radius:9px; background:transparent; color:var(--ink-soft); font-size:var(--fs-sm); font-weight:600; cursor:pointer; font-family:inherit; white-space:nowrap; }
+  nav.tabs button.active { background:var(--surface); color:var(--accent); box-shadow:var(--shadow); }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:18px; margin-bottom:14px; }
+  .card h2 { font-size:var(--fs-md); margin:0 0 4px; }
+  .card .hint, .hint { font-size:var(--fs-sm); color:var(--ink-soft); margin:0 0 14px; }
+  .section-title { font-size:var(--fs-lg); margin:6px 2px 6px; }
+  .field { margin-bottom:14px; }
+  .field label { display:block; font-size:var(--fs-sm); color:var(--ink-soft); margin-bottom:5px; font-weight:600; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  input[type="date"],input[type="number"],input[type="text"],select {
+    width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px;
+    background:var(--bg); color:var(--ink); font-size:var(--fs-md); font-family:inherit;
+  }
+  input[type="range"] { width:100%; accent-color:var(--accent); }
+  .segmented { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .segmented button { flex:1; padding:9px 6px; border:none; background:var(--bg); color:var(--ink-soft); font-size:var(--fs-sm); font-weight:600; cursor:pointer; font-family:inherit; border-right:1px solid var(--line); }
+  .segmented button:last-child { border-right:none; }
+  .segmented button.active { background:var(--accent); color:var(--on-accent); }
+  .weekday-picker { display:flex; gap:6px; }
+  .weekday-picker button, .daytoggle {
+    flex:1; min-width:0; aspect-ratio:1; max-height:44px; border-radius:8px; border:1px solid var(--line); background:var(--bg);
+    color:var(--ink-soft); font-size:var(--fs-sm); font-weight:600; cursor:pointer; font-family:inherit; padding:0;
+  }
+  .weekday-picker button.active, .daytoggle.active { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .btn { display:inline-block; padding:11px 16px; border-radius:8px; border:none; background:var(--accent); color:var(--on-accent); font-weight:600; font-size:var(--fs-md); cursor:pointer; font-family:inherit; width:100%; }
+  .btn.small { width:auto; padding:7px 12px; font-size:var(--fs-sm); }
+  .btn.secondary { background:var(--surface-2); color:var(--ink); }
+  .btn.danger { background:var(--red-soft); color:var(--red); }
+  .stat-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:6px; }
+  .stat { background:var(--surface-2); border-radius:9px; padding:12px 8px; text-align:center; min-width:0; }
+  .stat .num { font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-size:var(--fs-lg); font-weight:600; color:var(--accent); line-height:1.3; }
+  .stat .lab { font-size:var(--fs-xs); color:var(--ink-soft); margin-top:3px; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:20px; font-size:var(--fs-xs); font-weight:600; font-family:var(--font); }
+  .badge.beginner { background:var(--green-soft); color:var(--green); }
+  .badge.intermediate { background:var(--accent-soft); color:var(--accent); }
+  .badge.advanced { background:var(--indigo-soft); color:var(--indigo); }
+  .badge.ok { background:var(--green-soft); color:var(--green); }
+  .badge.warn { background:var(--amber-soft); color:var(--amber); }
+  .badge.alert { background:var(--red-soft); color:var(--red); }
+  .zone-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-size:var(--fs-sm); }
+  .zone-row:last-child { border-bottom:none; }
+  .zone-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+  .zone-name { flex:1; color:var(--ink-soft); min-width:0; }
+  .zone-val { font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-weight:600; }
+  .zone-tag { font-family:var(--font-mono); font-size:var(--fs-xs); opacity:.75; }
+  .flag-box { border-radius:9px; padding:13px 14px; font-size:var(--fs-sm); }
+  .flag-box.ok { background:var(--green-soft); color:var(--green); }
+  .flag-box.warn { background:var(--amber-soft); color:var(--amber); }
+  .flag-box.alert { background:var(--red-soft); color:var(--red); }
+  .flag-box .title { font-weight:700; margin-bottom:3px; display:block; }
+  .flag-box ul { margin:6px 0 0; padding-left:18px; }
+  .empty { text-align:center; padding:30px 10px; color:var(--ink-soft); font-size:var(--fs-sm); }
+  /* 주차 카드: 이번 주만 강조, 나머지는 가볍게 */
+  .weekcard { border:1px solid var(--line); border-radius:var(--radius); margin-bottom:10px; overflow:hidden; background:var(--surface); }
+  .weekcard.is-past { opacity:.72; }
+  .weekcard.is-current { border:2px solid var(--accent); box-shadow:0 4px 16px rgba(14,110,104,.12); }
+  .weekcard.is-current .weekhead { background:var(--accent-soft); }
+  .now-tag { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:20px; background:var(--accent); color:var(--on-accent); font-size:var(--fs-xs); font-weight:600; vertical-align:2px; }
+  .weekhead { padding:14px 15px; border-bottom:1px solid var(--line); }
+  .weekhead-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+  .weekhead-top .wk { font-weight:700; font-size:var(--fs-md); }
+  .weekhead-top .dates { font-size:var(--fs-xs); color:var(--ink-soft); font-family:var(--font-mono); }
+  .weekhead-meta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:var(--fs-xs); color:var(--ink-soft); margin-bottom:10px; }
+  .blocktag { font-weight:600; padding:2px 8px; border-radius:6px; font-size:var(--fs-xs); }
+  .blocktag.Accumulation { background:var(--accent-soft); color:var(--accent); }
+  .blocktag.Transmutation { background:var(--amber-soft); color:var(--amber); }
+  .blocktag.Realization { background:var(--red-soft); color:var(--red); }
+  .blocktag.Taper { background:var(--surface-2); color:var(--ink-soft); }
+  .blocktag.Transition { background:var(--surface-2); color:var(--ink-soft); font-style:italic; }
+  .week-note { font-size:var(--fs-xs); color:var(--ink-soft); margin:0 0 6px; }
+  .week-note.warn { color:var(--amber); }
+  .dayrow { border-bottom:1px solid var(--line); }
+  .dayrow:last-child { border-bottom:none; }
+  .dayrow summary { list-style:none; cursor:pointer; padding:10px 15px; display:flex; align-items:center; gap:10px; }
+  .dayrow summary::-webkit-details-marker { display:none; }
+  .dayrow .dname { width:22px; font-weight:700; font-size:var(--fs-sm); color:var(--ink-soft); flex-shrink:0; }
+  .dayrow.rest .dname { opacity:.5; }
+  .dayrow .dsession { flex:1; font-size:var(--fs-sm); min-width:0; }
+  .dayrow.rest .dsession { color:var(--ink-soft); }
+  .dayrow .ddate { font-family:var(--font-mono); font-size:var(--fs-xs); opacity:.6; }
+  .dayrow .dkm { font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-size:var(--fs-xs); color:var(--ink-soft); text-align:right; flex-shrink:0; }
+  .status-dot { width:8px; height:8px; border-radius:50%; background:var(--line); flex-shrink:0; }
+  .status-dot.logged { background:var(--green); }
+  .dayform { padding:4px 15px 16px; background:var(--surface-2); }
+  .dayform .subtitle { font-size:var(--fs-xs); font-weight:700; color:var(--ink-soft); margin:12px 0 6px; letter-spacing:.02em; }
+  .dayform .subtitle:first-child { margin-top:8px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .dayform .fmini { min-width:0; }
+  .dayform .fmini label { font-size:var(--fs-xs); color:var(--ink-soft); display:block; margin-bottom:3px; }
+  .checkline { display:flex; align-items:flex-start; gap:8px; font-size:var(--fs-sm); margin:8px 0; cursor:pointer; }
+  .checkline input { width:auto; margin-top:4px; }
+  .formrow-btns { display:flex; gap:8px; margin-top:12px; }
+  .formrow-btns .btn { width:auto; flex:1; }
+  .save-note { font-size:var(--fs-xs); color:var(--accent); margin-top:6px; min-height:14px; }
+  .table-wrap { overflow-x:auto; }
+  table.ref { width:100%; border-collapse:collapse; font-size:var(--fs-sm); }
+  table.ref th, table.ref td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  table.ref th { color:var(--ink-soft); font-size:var(--fs-xs); font-weight:700; white-space:nowrap; }
+  table.ref td.num, table.ref th.num { text-align:right; font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
+  table.ref tr.current-level { background:var(--accent-soft); }
+  table.ref tr.current-level td { font-weight:700; }
+  table.ref tr:last-child td { border-bottom:none; }
+  #historyTable td { white-space:nowrap; }
+  #historyTable thead th { position:sticky; top:0; background:var(--surface); z-index:1; }
+  /* 참고 자료: 하나로 접은 영역 */
+  .refgroup { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }
+  .refgroup > summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 2px; }
+  .refgroup > summary::-webkit-details-marker { display:none; }
+  .refgroup > summary h2 { font-size:var(--fs-lg); margin:0; }
+  .refgroup > summary .sumhint { font-size:var(--fs-xs); color:var(--ink-soft); }
+  .refgroup > summary::after { content:"펼치기"; font-size:var(--fs-xs); font-weight:600; color:var(--accent); flex-shrink:0; }
+  .refgroup[open] > summary::after { content:"접기"; }
+  .refgroup .card { background:transparent; }
+  .fold summary { cursor:pointer; font-weight:700; font-size:var(--fs-md); }
+  .fold .fbody { margin-top:10px; font-size:var(--fs-sm); }
+  .fold ul { padding-left:18px; margin:6px 0 0; }
+  .fold li { margin-bottom:6px; }
+  .glossary { display:grid; grid-template-columns:max-content 1fr; gap:6px 14px; font-size:var(--fs-sm); margin:0; }
+  .glossary dt { font-weight:600; font-family:var(--font-mono); font-size:var(--fs-xs); padding-top:2px; }
+  .glossary dd { margin:0; color:var(--ink-soft); }
+  .load-bars { display:flex; align-items:flex-end; gap:2px; height:48px; }
+  .load-bars .bar { flex:1; background:var(--accent-soft); border-radius:2px 2px 0 0; min-height:2px; }
+  .load-bars .bar.acute { background:var(--accent); }
+  .spark { width:100%; height:44px; display:block; }
+  .note-inline { font-size:var(--fs-sm); color:var(--ink-soft); margin-top:8px; }
+  .today-box { margin-top:12px; padding:12px 14px; border-radius:9px; background:var(--accent-soft); color:var(--ink); font-size:var(--fs-sm); }
+  .today-box b { color:var(--accent); }
+  .profile-item { border:1px solid var(--line); border-radius:9px; padding:12px 14px; margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .profile-item.active-profile { border-color:var(--accent); background:var(--accent-soft); }
+  .profile-item .pinfo { flex:1; min-width:180px; }
+  .profile-item .pname { font-weight:700; font-size:var(--fs-md); }
+  .profile-item .pmeta { font-size:var(--fs-xs); color:var(--ink-soft); margin-top:2px; }
+  .profile-item .pbtns { display:flex; gap:6px; flex-shrink:0; }
+  .active-tag { font-size:var(--fs-xs); color:var(--accent); font-weight:600; margin-left:4px; }
+  ::-webkit-scrollbar { height:6px; width:6px; }
+  ::-webkit-scrollbar-thumb { background:var(--line); border-radius:3px; }
+  [hidden] { display:none !important; }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(20px + env(safe-area-inset-bottom, 0px)); z-index:50; max-width:min(92vw, 520px); padding:12px 16px; border-radius:10px; background:var(--ink); color:var(--bg); font-size:var(--fs-sm); font-weight:600; box-shadow:0 6px 20px rgba(0,0,0,.18); }
+  .modal-backdrop { position:fixed; inset:0; z-index:60; background:rgba(10,18,18,.45); display:flex; align-items:center; justify-content:center; padding:16px; }
+  .modal { background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:18px; width:100%; max-width:380px; box-shadow:0 10px 30px rgba(0,0,0,.2); }
+  .modal p { margin:0 0 14px; font-size:var(--fs-md); }
+  .modal .formrow-btns { margin-top:0; }
+  /* ---------- 반응형 ---------- */
+  .profile-pill { max-width:46vw; overflow:hidden; text-overflow:ellipsis; }
+  .weekhead-top .wk { display:flex; align-items:center; flex-wrap:wrap; gap:4px 0; }
+  #currentWeek { scroll-margin-top:calc(env(safe-area-inset-top, 0px) + 72px); }
+  @media (max-width:600px) { #currentWeek { scroll-margin-top:calc(env(safe-area-inset-top, 0px) + 12px); } }
+
+  /* 태블릿 이하 (≤ 720px) */
+  @media (max-width:720px) {
+    .card { padding:16px; }
+    .refgroup .card { padding:14px 4px; border-left:none; border-right:none; border-radius:0; }
+    table.ref th, table.ref td { padding:8px 5px; }
+  }
+
+  /* 휴대폰 (≤ 600px): 하단 탭바, 한 손 조작 기준 */
+  @media (max-width:600px) {
+    .shell { padding-block:12px calc(84px + env(safe-area-inset-bottom, 0px)); }
+    .topbar { padding-bottom:12px; }
+    .brand .sub { display:none; }
+    nav.tabs {
+      position:fixed; top:auto; left:0; right:0; bottom:0; z-index:20; margin:0;
+      border-radius:0; gap:0; background:var(--surface); border-top:1px solid var(--line);
+      padding:6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+      box-shadow:0 -2px 10px rgba(20,30,30,.06); overflow:visible;
+    }
+    nav.tabs button { min-height:48px; padding:6px 4px; border-radius:10px; font-size:var(--fs-sm); }
+    nav.tabs button.active { background:var(--accent-soft); box-shadow:none; }
+    .toast { bottom:calc(84px + env(safe-area-inset-bottom, 0px)); }
+
+    /* 입력 폼 */
+    .row2 { gap:8px; }
+    .segmented button { min-height:44px; }
+    .btn { min-height:48px; }
+    .btn.small { min-height:40px; padding:8px 12px; }
+    .weekday-picker { gap:4px; }
+    .weekday-picker button, .daytoggle { max-height:none; aspect-ratio:auto; height:42px; }
+
+    /* 숫자 타일 */
+    .stat-grid { gap:6px; }
+    .stat { padding:10px 4px; }
+    .stat .num { font-size:var(--fs-md); }
+
+    /* 프로필 카드: 버튼을 아래 줄 전체 너비로 */
+    .profile-item .pinfo { min-width:0; flex-basis:100%; }
+    .profile-item .pbtns { flex-basis:100%; }
+    .profile-item .pbtns .btn { flex:1; }
+
+    /* 주차 카드 */
+    .weekhead { padding:12px; }
+    .weekhead-meta { gap:6px; }
+
+    /* 하루 줄: 요일 | 세션(+거리 아래 줄) | 기록 점 */
+    .dayrow summary {
+      display:grid; grid-template-columns:24px minmax(0,1fr) auto; column-gap:8px; row-gap:2px;
+      padding:11px 12px; min-height:48px; align-items:center;
+    }
+    .dayrow .dname { grid-column:1; grid-row:1 / span 2; }
+    .dayrow .dsession { grid-column:2; grid-row:1; }
+    .dayrow .dkm { grid-column:2; grid-row:2; text-align:left; }
+    .dayrow .status-dot { grid-column:3; grid-row:1 / span 2; }
+    .dayform { padding:4px 12px 16px; }
+    .grid3 { grid-template-columns:1fr 1fr; }
+    .formrow-btns { flex-wrap:wrap; }
+
+    /* 참고 자료 */
+    .refgroup > summary h2 { font-size:var(--fs-md); }
+    .glossary { grid-template-columns:1fr; gap:2px; }
+    .glossary dd { margin-bottom:8px; }
+
+    /* 확인창은 아래에서 올라오는 시트로 */
+    .modal-backdrop { align-items:flex-end; padding:0; }
+    .modal { max-width:none; border-radius:16px 16px 0 0; padding:20px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+    .modal .btn { min-height:48px; }
+  }
+
+  /* 아주 좁은 화면 (≤ 360px) */
+  @media (max-width:360px) {
+    .stat .lab { font-size:11px; }
+    .row2 { grid-template-columns:1fr; }
+    .grid2, .grid3 { grid-template-columns:1fr; }
+    nav.tabs button { font-size:var(--fs-xs); }
+  }
+
+  /* 넓은 화면 (≥ 1000px): 현황판과 참고 자료를 두 열로 */
+  @media (min-width:1000px) {
+    .shell { max-width:1040px; }
+    #tab-profile, #tab-setup, #tab-program > #programEmpty, #weekList, #programContent > .section-title, #programContent > .hint { max-width:780px; margin-left:auto; margin-right:auto; }
+    #programContent > .card, #refGroup { max-width:780px; margin-left:auto; margin-right:auto; }
+    #dashContent { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
+    #dashContent > .card { margin-bottom:0; }
+    #dashContent > .card:nth-child(5) { grid-column:1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior:auto !important; } }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 15h3l2-6 3 8 2-11 2 9h4"/></svg></div>
+      <div><h1>러닝 주기화 플래너</h1><div class="sub">하프·풀 마라톤 블록 훈련과 컨디션 기록</div></div>
+    </div>
+    <button class="profile-pill" id="profilePill">프로필 선택</button>
+  </div>
+
+  <nav class="tabs" id="tabnav">
+    <button data-tab="profile" class="active">프로필</button>
+    <button data-tab="setup">설정</button>
+    <button data-tab="program">프로그램</button>
+    <button data-tab="dash">현황판</button>
+  </nav>
+
+  <!-- PROFILE -->
+  <div id="tab-profile" class="tabpanel">
+    <div class="card">
+      <h2>내 프로필</h2>
+      <p class="hint">프로필별로 대회 계획과 기록이 따로 저장됩니다. 가족이나 러닝 메이트와 같이 써도 데이터가 섞이지 않습니다.</p>
+      <div id="profileList"></div>
+      <button class="btn" id="newProfileBtn" style="margin-top:4px;">+ 새 프로필 만들기</button>
+    </div>
+
+    <div class="card" id="profileFormCard" style="display:none;">
+      <h2 id="profileFormTitle">새 프로필</h2>
+      <input type="text" id="pf-id" style="display:none;">
+      <div class="field"><label>이름</label><input type="text" id="pf-name" placeholder="예: 이준수"></div>
+      <div class="field">
+        <label>성별</label>
+        <div class="segmented" id="pf-gender">
+          <button data-g="male">남성</button><button data-g="female">여성</button>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>나이</label><input type="number" id="pf-age" placeholder="예: 32"></div>
+        <div class="field"><label>몸무게 (kg)</label><input type="number" step="0.1" id="pf-weight" placeholder="예: 68"></div>
+      </div>
+      <div class="field">
+        <label>5km 총 소요시간</label>
+        <div class="row2"><input type="number" id="pf-5min" placeholder="분" min="0"><input type="number" id="pf-5sec" placeholder="초" min="0" max="59"></div>
+      </div>
+      <div class="field"><label>5km 평균 심박수 (bpm)</label><input type="number" id="pf-5hr" placeholder="예: 172"></div>
+      <div class="field"><label>최근 3개월 내 한 번에 뛰어본 최대 거리 (km)</label><input type="number" step="0.5" id="pf-maxrun" placeholder="예: 8"></div>
+      <div class="field"><label>현재·과거 근골격계 병력 (선택)</label><input type="text" id="pf-injury" placeholder="예: 우측 무릎 앞쪽 통증(작년), 아킬레스 건염 이력"><p class="note-inline" style="margin-top:4px;">과거 부상은 다시 다칠 위험과 관련이 있습니다. 적어두면 프로그램 탭에서 해당 부위를 확인하라는 안내가 나옵니다.</p></div>
+      <div class="formrow-btns">
+        <button class="btn" id="pf-save">저장</button>
+        <button class="btn secondary" id="pf-cancel">취소</button>
+      </div>
+    </div>
+
+    <div class="card fold" id="genderNoteCard">
+      <details>
+        <summary>성별·몸무게·나이는 어디에 쓰이나요?</summary>
+        <div class="fbody">
+          <p style="margin:0 0 8px;">훈련 구조, 강도 배분, 부하 계산에는 <b>쓰지 않습니다.</b> 부상 위험은 체중이나 성별 하나로 정해지지 않고, 훈련량·몸의 수용 능력·회복·과거 부상·영양 상태가 함께 작용하기 때문입니다.</p>
+          <ul>
+            <li>여성은 자동 레벨 분류 기준만 약 10% 완만하게 적용합니다. 설정 탭에서 레벨을 직접 고를 수도 있습니다.</li>
+            <li>여성 프로필의 일일 기록에는 월경주기 관련 컨디션 체크가 추가됩니다. 기록용이며 계획을 바꾸지는 않습니다.</li>
+            <li>나이·몸무게는 기록용으로만 저장합니다. 의욕 저하와 피로가 며칠 이어지면 영양 부족 가능성을 점검하라는 안내가 나옵니다(진단은 아닙니다).</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- SETUP -->
+  <div id="tab-setup" class="tabpanel" style="display:none;">
+    <div class="card" id="activeProfileCard">
+      <h2>현재 프로필</h2>
+      <div id="activeProfileInfo"></div>
+    </div>
+
+    <div id="setupBody" style="display:none;">
+      <div class="card">
+        <h2>목표 대회</h2>
+        <p class="hint">종목과 날짜를 선택하면 전체 준비 기간과 블록 배치가 자동으로 계산됩니다.</p>
+        <div class="field">
+          <label>목표</label>
+          <div class="segmented" id="goalSeg">
+            <button data-goal="half">하프</button>
+            <button data-goal="full">풀</button>
+            <button data-goal="half2full">하프 → 풀</button>
+          </div>
+        </div>
+        <div class="field"><label>훈련 시작일</label><input type="date" id="startDate"></div>
+        <div class="field" id="halfDateField" style="display:none;"><label>하프 마라톤 대회일</label><input type="date" id="halfDate"></div>
+        <div class="field"><label id="raceDateLabel">대회일</label><input type="date" id="raceDate"></div>
+        <div class="field" id="goalHalfField">
+          <label>하프 목표 기록 (선택)</label>
+          <div class="row2"><input type="number" id="gh-h" placeholder="시간" min="0"><input type="number" id="gh-m" placeholder="분" min="0" max="59"></div>
+        </div>
+        <div class="field" id="goalFullField" style="display:none;">
+          <label>풀 목표 기록 (선택)</label>
+          <div class="row2"><input type="number" id="gf-h" placeholder="시간" min="0"><input type="number" id="gf-m" placeholder="분" min="0" max="59"></div>
+        </div>
+        <div class="field"><label>코스·환경 메모 (선택)</label><input type="text" id="courseNote" placeholder="예: 후반 오르막, 11월 아침 5~10℃, 급수대 5km 간격"></div>
+        <p class="note-inline" style="margin-top:0;">목표 기록을 넣으면 대회 페이스 훈련과 롱런 후반 구간이 그 페이스로 맞춰집니다. 비워두면 지금 5km 기록으로 예상한 페이스를 씁니다.</p>
+      </div>
+
+      <div class="card">
+        <h2>훈련 가능 요일</h2>
+        <p class="hint">기본적으로 뛸 수 있는 요일을 선택하세요. 특정 주만 다르다면 '프로그램' 탭에서 그 주만 따로 바꿀 수 있습니다.</p>
+        <div class="weekday-picker" id="weekdayPicker">
+          <button data-day="0">월</button><button data-day="1">화</button><button data-day="2">수</button>
+          <button data-day="3">목</button><button data-day="4">금</button><button data-day="5">토</button><button data-day="6">일</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>훈련 레벨</h2>
+        <p class="hint">5km 기록으로 자동 분류합니다. 기록 한 번으로는 훈련 상태를 다 알 수 없으니, 실제 느낌과 다르면 직접 고르세요.</p>
+        <select id="levelOverride">
+          <option value="">자동 분류</option>
+          <option value="beginner">입문</option>
+          <option value="intermediate">중급</option>
+          <option value="advanced">숙련</option>
+        </select>
+      </div>
+
+      <button class="btn" id="calcBtn">훈련 프로그램 만들기</button>
+      <p class="note-inline" style="text-align:center;">프로필의 5km 기록·최대거리를 바꿨다면 이 버튼을 다시 눌러 재계산하세요.</p>
+
+      <div class="card" id="resultCard" style="display:none; margin-top:14px;">
+        <h2>계산 결과</h2>
+        <div class="stat-grid">
+          <div class="stat"><div class="num" id="resWeeks">-</div><div class="lab">총 준비 주수</div></div>
+          <div class="stat"><div class="num" id="resPace">-</div><div class="lab">10km 환산 페이스 /km</div></div>
+          <div class="stat"><div class="num mono" id="resLevel">-</div><div class="lab">훈련 레벨</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROGRAM -->
+  <div id="tab-program" class="tabpanel" style="display:none;">
+    <div id="programEmpty" class="card"><div class="empty">먼저 프로필을 선택하고 '설정' 탭에서 계산해 주세요.</div></div>
+    <div id="programContent" style="display:none;">
+      <h2 class="section-title">주차별 프로그램</h2>
+      <p class="hint" style="margin:0 2px 12px;">이번 주가 강조되어 있습니다. 요일 버튼으로 그 주에 뛸 수 있는 날을 바꾸고, 날짜를 눌러 컨디션과 러닝 기록을 입력하세요.</p>
+      <div id="weekList"></div>
+
+      <div class="card" style="margin-top:18px;">
+        <h2>목표 대회 페이스</h2>
+        <div id="goalPaceBox"></div>
+      </div>
+
+      <details class="refgroup" id="refGroup">
+        <summary><div><h2>참고 자료</h2><div class="sumhint">페이스·심박존·기준표·보강운동·테이퍼·용어·계산 기준</div></div></summary>
+        <div class="card">
+          <h2>훈련 페이스</h2>
+          <p class="hint">5km 기록을 10km 기록으로 환산해 계산한 추정치입니다. 대회 페이스는 위 '목표 대회 페이스'를 따르세요.</p>
+          <div id="paceTable"></div>
+        </div>
+        <div class="card">
+          <h2>심박존</h2>
+          <p class="hint">심박만으로 강도를 판단하지 말고 페이스, 체감 강도, 몸 상태와 함께 보세요.</p>
+          <div id="hrZoneTable"></div>
+        </div>
+        <div class="card">
+          <h2>레벨 기준과 롱런 목표 거리</h2>
+          <div class="table-wrap"><table class="ref" id="levelRefTable"></table></div>
+          <p class="note-inline" style="margin-top:10px;">하프는 19~20km(대회 거리의 약 90%)를 마지막 긴 롱런으로 삼고, 21km 전체를 미리 뛰지는 않습니다. 풀은 부상 위험 때문에 30km 안팎까지만 올립니다.</p>
+          <p class="note-inline" id="achievedPeakNote" style="margin-top:6px;"></p>
+        </div>
+        <div class="card fold">
+          <details>
+            <summary>보강운동 가이드</summary>
+            <div class="fbody">
+              <p style="margin:0 0 6px;">근육을 키우는 것 자체가 목적이 아닙니다. 대회 후반까지 자세와 힘을 지킬 <b>여유 체력</b>을 만드는 것이 목적이며, 러닝을 대신하지 않습니다.</p>
+              <ul>
+                <li><b>무엇을</b>: 무릎 중심(스쿼트·스플릿 스쿼트·스텝다운), 엉덩이 중심(데드리프트·RDL·한 발 RDL), 종아리(무릎 편 상태·굽힌 상태 카프 레이즈), 발목 제어, 한 발 제어(런지·스텝업), 탄성(포고·홉·바운드), 몸통–골반 연결(캐리·안티로테이션)</li>
+                <li><b>얼마나</b>: 무거운 주요 운동 3–5세트×3–6회, 주 2회 중심, 세트 사이 충분히 휴식 / 보조 운동 2–4세트×6–12회 / 카프 레이즈는 고반복도 함께 / 점프 운동은 적은 횟수에서 시작하고 러닝 총량과 함께 관리</li>
+                <li><b>언제</b>: 기초구축 → 전환·발전 → 특이성실현 → 테이퍼 순서로 비중을 바꿉니다. 각 주차 카드에 그 주에 맞는 안내가 나옵니다.</li>
+                <li><b>테이퍼</b>: 새로운 운동, 근육통을 남기는 운동(특히 내려가는 동작 위주의 고용량 운동)은 빼고, 짧고 질 높은 유지 운동만 합니다.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+        <div class="card fold">
+          <details>
+            <summary>테이퍼·대회 전날·당일 체크리스트</summary>
+            <div class="fbody">
+              <p style="margin:0 0 6px;"><b>테이퍼 원칙</b>: 거리는 줄이고 강도는 유지합니다. 훈련 횟수는 너무 많이 줄이지 않고, 대회 페이스 감각을 유지합니다. 체력을 더 올리기보다 피로를 빼는 것이 우선이며, 새로운 운동·장비·보급 전략은 넣지 않습니다. 하프는 테이퍼를 짧게, 풀은 누적 피로가 커서 더 확실하게 둡니다.</p>
+              <ul>
+                <li><b>전날 훈련</b>: 하프 — 10–20분 가벼운 조깅 + 짧은 가속주 2–4회 / 풀 — 10–15분 조깅 또는 완전 휴식. 하체 근력·점프 운동, 강한 마사지·스트레칭, 통증 확인용 테스트 러닝은 피합니다.</li>
+                <li><b>하프 영양</b>: 과한 탄수화물 로딩보다 평소 수준으로 근글리코겐을 채우는 것이 중심입니다. 문헌은 약 24시간 동안 체중 1kg당 하루 7–12g을 제시하지만, 평소 식사량과 소화 상태에 맞추면 됩니다. 예상 완주가 90분 이상이면 탄수화물을 충분히 챙깁니다.</li>
+                <li><b>풀 영양</b>: 대회 36–48시간 전부터 탄수화물을 체중 1kg당 하루 10–12g으로 올립니다(문헌 기준, 개인에 맞게 조절). 여러 끼와 간식으로 나눠 먹고, 배탈이 나는 음식은 빼며, 늘어난 체중은 걱정하지 않아도 됩니다.</li>
+                <li><b>수분</b>: 하루 동안 규칙적으로, 소변 색이 평소보다 진하지 않게. 짧은 시간에 몰아 마시지 않습니다. 스포츠음료·나트륨 제품은 훈련 때 미리 써 봅니다.</li>
+                <li><b>약물</b>: 통증을 가리려는 진통제, 예방 목적의 소염진통제(이부프로펜·나프록센 등), 새 감기약·보충제, 고용량 카페인, 새로운 주사·침·강한 수기치료는 피합니다. 소염진통제는 장거리에서 탈수와 겹치면 급성 신장 손상 위험을 높일 수 있습니다.</li>
+                <li><b>목표 세 단계</b>: A(몸과 날씨 모두 좋을 때) / B(지금 준비 상태에 맞는 현실적 목표) / C(더위·바람·배탈·통증이 있을 때 안전하게 완주). 당일 조건을 보고 고릅니다.</li>
+                <li><b>당일 페이스</b>: 하프 — 처음 3–5km는 목표보다 빠르게 가지 않기, 덥거나 바람이 불면 기록보다 몸의 강도를 우선 / 풀 — 초반의 작은 과속이 후반 체력을 크게 깎음, 탄수화물은 배고프거나 목마르기 전에 시작, 후반은 페이스·심박·체감 강도·통증을 함께 봅니다.</li>
+                <li><b>풀 보급</b>: 2.5–3시간 이상이면 시간당 탄수화물 60–90g. 90g에 가까우면 포도당·과당 혼합 제품과 사전 위장 적응 훈련이 필요합니다. 젤·음료의 탄수화물을 더해 계산하고 초반부터 나눠 먹으며, 훈련에서 실제로 소화되는지 확인합니다.</li>
+                <li><b>바로 멈출 때</b>: 갑작스러운 가슴 통증, 쓰러질 것 같은 느낌, 혼란, 심한 호흡곤란이 있으면 멈추고 의료진을 찾습니다. 전날과 당일 아침에 열·감염·가슴 통증·호흡곤란·배탈, 걸음걸이가 바뀔 정도의 통증이 없는지 확인합니다.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+        <div class="card fold">
+          <details>
+            <summary>무엇을 기록하나요</summary>
+            <div class="fbody">
+              <div class="table-wrap"><table class="ref">
+                <thead><tr><th>살펴볼 것</th><th>원래 지표</th><th>이 앱에서 입력하는 것</th></tr></thead>
+                <tbody>
+                  <tr><td>외적 부하</td><td>시간·거리·고도·고강도 시간</td><td>거리·시간 (고도·고강도 시간은 없음)</td></tr>
+                  <tr><td>내적 부하</td><td>세션 RPE, 심박</td><td>RPE·평균 심박, 부하 = 시간 × RPE</td></tr>
+                  <tr><td>후반 지구력(심폐)</td><td>같은 페이스에서 심박 상승, RPE 변화</td><td>롱런 전·후반 심박 → 변화율 (한 번으로 판단하지 않기)</td></tr>
+                  <tr><td>후반 지구력(근신경)</td><td>접지 시간·케이던스, 점프·카프 레이즈</td><td>한 발 카프 레이즈 횟수</td></tr>
+                  <tr><td>근골격 반응</td><td>운동 중 통증, 다음날 뻣뻣함·걸음</td><td>통증 체크 3가지</td></tr>
+                  <tr><td>회복</td><td>수면, 피로, 훈련 의욕</td><td>수면·피로도·훈련 의욕</td></tr>
+                  <tr><td>대회 특이성</td><td>MP 유지, 보급 적응, 날씨 반응</td><td>메모 (자동 판정 없음)</td></tr>
+                </tbody>
+              </table></div>
+              <p class="note-inline">후반 심박 상승은 더위·탈수·탄수화물 부족·페이스 변화에도 영향을 받습니다. 페이스, 심박, 체감 강도, 몸 상태를 함께 보세요.</p>
+            </div>
+          </details>
+        </div>
+        <div class="card fold">
+          <details>
+            <summary>용어 풀이</summary>
+            <div class="fbody">
+              <dl class="glossary">
+                <dt>RPE</dt><dd>체감 운동 강도. 1(아주 편함)~10(최대).</dd>
+                <dt>MP</dt><dd>마라톤 페이스. 풀 대회 목표 페이스.</dd>
+                <dt>역치(Threshold)</dt><dd>약 1시간 버틸 수 있는 강도. '편하게 힘든' 페이스.</dd>
+                <dt>CS</dt><dd>임계속도. 오래 유지할 수 있는 가장 빠른 속도의 경계.</dd>
+                <dt>LT1·LT2</dt><dd>젖산역치 1·2. 쉬운 강도와 힘든 강도를 나누는 두 경계.</dd>
+                <dt>Tempo</dt><dd>역치보다 약간 느린 지속주.</dd>
+                <dt>time-on-feet</dt><dd>거리 대신 달린 총 시간으로 보는 롱런 부하.</dd>
+                <dt>ACWR</dt><dd>급성:만성 부하비. 최근 7일 부하 ÷ 최근 28일 평균 부하.</dd>
+                <dt>LTHR</dt><dd>젖산역치 심박수. 심박존을 나누는 기준.</dd>
+              </dl>
+            </div>
+          </details>
+        </div>
+        <div class="card fold">
+          <details>
+            <summary>계산 기준</summary>
+            <div class="fbody">
+              <p style="margin:0 0 6px;">아래 값은 강의자료의 수치가 아니라 이 앱이 정한 기본값입니다. 참고용으로 쓰고, 몸의 반응을 우선하세요.</p>
+              <ul>
+                <li><b>레벨 분류</b>: 10km 환산 58분 이상 입문, 42~58분 중급, 42분 미만 숙련. 여성은 기준을 약 10% 완만하게.</li>
+                <li><b>훈련 페이스</b>: 10km 환산 페이스 × 고정 비율(회복 1.30, 이지 1.18, 역치 1.02, 인터벌 0.95, 레페티션 0.90).</li>
+                <li><b>심박존</b>: 5km 평균 심박 × 0.97을 LTHR로 보고 비율로 나눔.</li>
+                <li><b>롱런 목표 거리</b>: 레벨·종목별 고정값. 시간 상한은 하프 150분, 풀 180분(강의자료는 90–120분 지속주, 풀 평가 90–180분 노출을 제시).</li>
+                <li><b>ACWR 구간</b>: 0.8 / 1.3 / 1.5 경계. 개인의 부상 확률을 계산하는 공식은 없으므로 위험 예측이 아니라 부하 변화 확인용입니다.</li>
+                <li><b>자가조절 신호</b>: 안정시 심박 +5bpm, 수면 −1.5시간, 피로 8 이상 등.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="tab-dash" class="tabpanel" style="display:none;">
+    <div id="dashEmpty" class="card"><div class="empty">먼저 프로필을 선택하고 '설정' 탭에서 계산해 주세요.</div></div>
+    <div id="dashContent" style="display:none;">
+      <div class="card">
+        <h2 id="dashWeekTitle">이번 주</h2>
+        <div class="stat-grid">
+          <div class="stat"><div class="num" id="dashBlock">-</div><div class="lab">블록</div></div>
+          <div class="stat"><div class="num" id="dashVolume">-</div><div class="lab">목표 거리(km)</div></div>
+          <div class="stat"><div class="num" id="dashWeekNo">-</div><div class="lab">주차</div></div>
+        </div>
+        <div class="today-box" id="dashSession"></div>
+      </div>
+      <div class="card"><h2>오늘 컨디션 신호</h2><div id="dashFlag"></div></div>
+      <div class="card">
+        <h2>부하 변화 (ACWR)</h2>
+        <p class="hint">최근 7일 평균 부하 ÷ 최근 28일 평균 부하입니다. 세션 부하 = 달린 시간(분) × 체감 강도(RPE). 기록이 14일 이상 쌓이면 비율이 나옵니다.</p>
+        <div class="stat-grid">
+          <div class="stat"><div class="num" id="acuteLoad">-</div><div class="lab">급성부하 (7일)</div></div>
+          <div class="stat"><div class="num" id="chronicLoad">-</div><div class="lab">만성부하 (28일)</div></div>
+          <div class="stat"><div class="num" id="acwrVal">-</div><div class="lab">ACWR</div></div>
+        </div>
+        <div id="acwrNote" style="margin-top:10px;"></div>
+        <div class="table-wrap" style="margin-top:12px;"><table class="ref" id="acwrRefTable"></table></div>
+        <div class="field" style="margin-top:14px; margin-bottom:0;"><label>최근 28일 일별 부하</label><div class="load-bars" id="loadBars"></div></div>
+      </div>
+      <div class="card">
+        <h2>최근 14일 컨디션 추이</h2>
+        <div class="field"><label>수면 시간</label><svg class="spark" id="sparkSleep"></svg></div>
+        <div class="field" style="margin-bottom:0;"><label>피로도</label><svg class="spark" id="sparkFatigue"></svg></div>
+      </div>
+      <div class="card">
+        <h2>저장된 전체 기록</h2>
+        <p class="hint">이 프로필에 저장된 모든 기록입니다. 이 브라우저에 저장되므로 다른 기기에서는 보이지 않습니다.</p>
+        <div class="stat-grid" style="grid-template-columns:repeat(2,1fr);">
+          <div class="stat"><div class="num" id="histTotalDays">-</div><div class="lab">총 기록일수</div></div>
+          <div class="stat"><div class="num" id="histRunDays">-</div><div class="lab">실제 러닝일수</div></div>
+        </div>
+        <div class="table-wrap" style="margin-top:12px; max-height:360px; overflow-y:auto;">
+          <table class="ref" id="historyTable"></table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div class="modal-backdrop" id="confirmModal" hidden>
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmMsg">
+    <p id="confirmMsg"></p>
+    <div class="formrow-btns">
+      <button class="btn danger" id="confirmYes">삭제</button>
+      <button class="btn secondary" id="confirmNo">취소</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // 아티팩트 뷰어는 alert()/confirm() 창을 띄우지 않으므로 페이지 안에서 안내·확인한다.
+  var toastTimer = null;
+  function notify(msg){
+    var t = document.getElementById("toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.hidden = true; }, 3500);
+  }
+  var confirmAction = null;
+  function askConfirm(msg, onYes){
+    document.getElementById("confirmMsg").textContent = msg;
+    confirmAction = onYes;
+    document.getElementById("confirmModal").hidden = false;
+    document.getElementById("confirmNo").focus();
+  }
+  function closeConfirm(){ document.getElementById("confirmModal").hidden = true; confirmAction = null; }
+  document.getElementById("confirmYes").addEventListener("click", function(){ var fn = confirmAction; closeConfirm(); if(fn) fn(); });
+  document.getElementById("confirmNo").addEventListener("click", closeConfirm);
+  document.getElementById("confirmModal").addEventListener("click", function(e){ if(e.target.id==="confirmModal") closeConfirm(); });
+  document.addEventListener("keydown", function(e){ if(e.key==="Escape" && !document.getElementById("confirmModal").hidden) closeConfirm(); });
+
+  var STORE_KEY = "runPeriodizationApp_v3";
+  function loadState(){
+    try { var raw = localStorage.getItem(STORE_KEY); if(raw) return JSON.parse(raw); } catch(e){}
+    return { profiles:{}, activeId:null, data:{} };
+  }
+  function saveState(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){} }
+  var state = loadState();
+  if(!state.profiles) state.profiles = {};
+  if(!state.data) state.data = {};
+
+  function getActiveProfile(){ return state.activeId ? state.profiles[state.activeId] : null; }
+  function getActiveData(){
+    if(!state.activeId) return null;
+    if(!state.data[state.activeId]) state.data[state.activeId] = { settings:null, weekOverrides:{}, logs:{} };
+    return state.data[state.activeId];
+  }
+
+  var DAY_LABELS = ["월","화","수","목","금","토","일"];
+
+  function pad2(n){ return (n<10?"0":"")+n; }
+  function toDateStr(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+  function parseDate(s){ if(!s) return null; var p=s.split("-"); return new Date(parseInt(p[0]),parseInt(p[1])-1,parseInt(p[2])); }
+  function addDays(d,n){ var r=new Date(d); r.setDate(r.getDate()+n); return r; }
+  function weeksBetween(d1,d2){ return Math.round((d2-d1)/(7*24*3600*1000)); }
+  function fmtDateShort(d){ return (d.getMonth()+1)+"/"+d.getDate(); }
+  function fmtPace(sec){ sec=Math.round(sec); return Math.floor(sec/60)+":"+pad2(sec%60); }
+  function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+  function mondayIndex(date){ var jd=date.getDay(); return jd===0?6:jd-1; }
+  function dayDiff(a,b){ return Math.round((b-a)/86400000); }
+  // 월요일로 맞춘 시작일 기준, 대회일이 속한 주까지 포함한 달력 주수
+  function calWeeks(start, date){ return Math.floor(dayDiff(start,date)/7)+1; }
+  function fmtDur(min){ min=Math.round(min); if(min<60) return min+"분"; var h=Math.floor(min/60), m=min%60; return h+"시간"+(m?(" "+m+"분"):""); }
+
+  // ---------- Level model ----------
+  var LEVELS = {
+    beginner: { label:"입문", startVol:17, capHalf:32, capFull:38, growth:0.065, cycle:3, recoveryDrop:0.25, accumRatio:0.6, longRatio:0.28, peakLongHalf:19, peakLongFull:27, ratio:{easy:90,mod:5,hard:5} },
+    intermediate: { label:"중급", startVol:35, capHalf:42, capFull:48, growth:0.08, cycle:4, recoveryDrop:0.25, accumRatio:0.4, longRatio:0.27, peakLongHalf:20, peakLongFull:30, ratio:{easy:80,mod:10,hard:10} },
+    advanced: { label:"숙련", startVol:60, capHalf:75, capFull:88, growth:0.065, cycle:4, recoveryDrop:0.2, accumRatio:0.25, longRatio:0.23, peakLongHalf:22, peakLongFull:32, ratio:{easy:77,mod:11,hard:12} }
+  };
+  function fiveKmToTenEquivSec(fiveSec){ return fiveSec*Math.pow(2,1.06); }
+  function classifyLevel(tenEquivSec, gender){
+    var min = tenEquivSec/60;
+    var adj = gender==="female" ? 1.10 : 1.0;
+    if(min>=58*adj) return "beginner";
+    if(min>=42*adj) return "intermediate";
+    return "advanced";
+  }
+  function computePaces(pace10k){
+    return [
+      {name:"회복주", sec:pace10k*1.30, zone:"Z1"},
+      {name:"이지·롱런", sec:pace10k*1.18, zone:"Z1-Z2"},
+      {name:"역치·템포", sec:pace10k*1.02, zone:"Z4"},
+      {name:"인터벌", sec:pace10k*0.95, zone:"Z5b"},
+      {name:"레페티션(스피드)", sec:pace10k*0.90, zone:"Z5c"}
+    ];
+  }
+  function computeHRZones(lthr){
+    var b=[{name:"Z1 회복",lo:0,hi:0.85,color:"var(--z1)"},{name:"Z2 유산소(이지)",lo:0.85,hi:0.89,color:"var(--z2)"},
+      {name:"Z3 템포",lo:0.90,hi:0.94,color:"var(--z3)"},{name:"Z4 역치",lo:0.95,hi:0.99,color:"var(--z4)"},
+      {name:"Z5a 역치 이상",lo:1.00,hi:1.02,color:"var(--z5a)"},{name:"Z5b 최대산소섭취",lo:1.03,hi:1.06,color:"var(--z5b)"},
+      {name:"Z5c 무산소",lo:1.07,hi:1.15,color:"var(--z5c)"}];
+    return b.map(function(z){ return {name:z.name, lo:Math.round(lthr*z.lo), hi:Math.round(lthr*z.hi), color:z.color}; });
+  }
+
+  // ---------- Block allocation ----------
+  function getTaperWeeks(tw,isFull){ var t=tw<=6?1:(tw<=10?1:2); if(isFull) t=Math.max(t, tw>=8?2:1); return t; }
+  function getRealizationWeeks(tw,isFull){ return (isFull && tw>=9)?4:3; }
+  function buildAllocation(tw, level, isFull, accumOverride){
+    tw = Math.max(tw,2);
+    var taper=getTaperWeeks(tw,isFull), realization=getRealizationWeeks(tw,isFull);
+    while(taper+realization>tw && realization>2) realization--;
+    while(taper+realization>tw && taper>1) taper--;
+    var remaining = Math.max(tw-taper-realization,0);
+    var ratio = (accumOverride!=null)?accumOverride:LEVELS[level].accumRatio;
+    var accumWeeks = Math.round(remaining*ratio);
+    return { accumWeeks:accumWeeks, transWeeks: remaining-accumWeeks, realizationWeeks:realization, taperWeeks:taper };
+  }
+  function planMacrocycle(alloc, level, startVol, cap, growth, cycle, recoveryDrop){
+    var weeks=[], current=startVol, peak=startVol, buildCount=0;
+    var buildTotal = alloc.accumWeeks+alloc.transWeeks;
+    for(var i=0;i<buildTotal;i++){
+      buildCount++;
+      if(buildCount===1) current=startVol;
+      else if((buildCount-1)%cycle===0) current=peak*(1-recoveryDrop);
+      else current=Math.min(current*(1+growth), cap);
+      if(current>peak) peak=current;
+      var isRec = (buildCount>1 && (buildCount-1)%cycle===0);
+      weeks.push({ block: i<alloc.accumWeeks?"Accumulation":"Transmutation", volume:current, recovery:isRec });
+    }
+    for(var r=0;r<alloc.realizationWeeks;r++){ weeks.push({ block:"Realization", volume:peak*Math.max(0.92-r*0.04,0.75) }); }
+    var tf = ({1:[0.40],2:[0.62,0.35],3:[0.70,0.5,0.32]})[alloc.taperWeeks] || [0.4];
+    tf.forEach(function(f){ weeks.push({ block:"Taper", volume:peak*f }); });
+    return { weeks:weeks, peak:peak };
+  }
+
+  // 롱런 증가: 주당 15% 또는 최소 1km(작은 거리에서 15%는 너무 미미), 단 한 번에 2.5km는 넘지 않음.
+  // 회복주에는 줄였다가, 다음 주는 "줄이기 전 기준선"에서 이어서 올린다.
+  // 정점 근처(목표의 90% 이상)의 큰 롱런은 연속으로 하지 않고, 한 번 한 뒤에는 반드시 줄인 주를 끼운다.
+  function longStep(base){ return Math.min(Math.max(base*0.15, 1.0), 2.5); }
+  var REALIZATION_FACTORS = [1.0, 0.75, 0.88, 0.75]; // 큰 롱런 → 줄인 주 → 다시 큰 롱런 → 줄인 주
+  function longRunSeries(buildWeeks, realizationWeeks, taperWeeks, peakLong, cycle, startLong){
+    var arr=[]; var base = startLong; var lastHigh=false;
+    for(var i=0;i<buildWeeks;i++){
+      var count=i+1;
+      if(i===0){ arr.push(base); lastHigh = base>=peakLong*0.9; }
+      else if((count-1)%cycle===0){ arr.push(base*0.75); lastHigh=false; }
+      else if(lastHigh){ arr.push(base*0.75); lastHigh=false; }
+      else { base = Math.min(base+longStep(base), peakLong); arr.push(base); lastHigh = base>=peakLong*0.9; }
+    }
+    var achievedPeak = Math.max.apply(null, arr.concat([startLong]));
+    // 빌드업 마지막 주가 이미 큰 롱런이었다면, 특이성 구간은 줄인 주부터 시작한다.
+    var off = lastHigh ? 1 : 0;
+    for(var r=0;r<realizationWeeks;r++){
+      var idx = r+off;
+      var f = REALIZATION_FACTORS[idx%REALIZATION_FACTORS.length];
+      if(idx>=2 && idx%2===0) f = Math.max(f-0.06*(idx/2), 0.8); // 두 번째 큰 롱런은 첫 번째보다 약간 짧게
+      arr.push(achievedPeak*f);
+    }
+    var tf=({1:[0.45],2:[0.6,0.35],3:[0.65,0.45,0.3]})[taperWeeks] || [0.4];
+    tf.forEach(function(f){ arr.push(achievedPeak*f); });
+    return { series: arr, achievedPeak: achievedPeak };
+  }
+  // 시작 거리에서 목표 롱런까지 안전하게 올리는 데 필요한 빌드업 주수(회복주·줄인 주 포함)
+  function weeksToReachLong(startLong, peakLong, cycle){
+    var base=startLong, w=1, lastHigh = base>=peakLong*0.9;
+    while(base<peakLong-0.05 && w<80){
+      w++;
+      if((w-1)%cycle===0){ lastHigh=false; continue; }
+      if(lastHigh){ lastHigh=false; continue; }
+      base=Math.min(base+longStep(base), peakLong);
+      lastHigh = base>=peakLong*0.9;
+    }
+    return w;
+  }
+  function safeStartLong(maxEverRun, peakLong){ return Math.max(Math.min(maxEverRun*0.9, peakLong*0.65), 3); }
+
+  var BLOCK_LABEL = { Accumulation:"기초구축", Transmutation:"전환·발전", Realization:"특이성실현", Taper:"테이퍼", Transition:"전환주" };
+
+  // 롱런 시간 상한(time-on-feet): 강의자료는 거리보다 노출 시간·상대강도를 함께 보라고 설명한다
+  // (지속주 90~120분, Full 평가 90~180분). 상한값 자체는 앱 기본값.
+  var LONG_CAP_MIN = { Half:150, Full:180 };
+  function easySecFor(st, macro){
+    var dist = macro==="Full" ? FULL_KM : HALF_KM;
+    var guard = Math.min(racePaceFor(st, macro).sec, predictedPaceSec(st.pace10k, dist));
+    return Math.max(st.pace10k*1.18, guard*1.10);
+  }
+  function effPeakLong(L, st, macro){
+    var base = macro==="Full" ? L.peakLongFull : L.peakLongHalf;
+    var capKm = LONG_CAP_MIN[macro]*60/easySecFor(st, macro);
+    return Math.min(base, capKm);
+  }
+
+  function buildSchedule(settings){
+    var chosenStart = parseDate(settings.startDate);
+    var start = addDays(chosenStart, -mondayIndex(chosenStart));
+    var level = settings.level, L = LEVELS[level];
+    var maxRun = settings.maxRun || 3;
+    // 주간 총량은 보통 롱런의 3~4배 — 최대 완주거리가 짧은데 주간거리만 큰 모순을 막는다.
+    var startVolAdj = Math.min(L.startVol, Math.max(maxRun*3.5, 12));
+    var schedule = [];
+    if(settings.goal==="half2full"){
+      var halfDate=parseDate(settings.halfDate), fullDate=parseDate(settings.raceDate);
+      var wToHalf=Math.max(calWeeks(start,halfDate),2);
+      var wToFull=Math.max(calWeeks(start,fullDate), wToHalf+2);
+      var fullPhaseWeeks=Math.max(wToFull-wToHalf-1,3);
+      var halfPeak = effPeakLong(L, settings, "Half"), fullPeak = effPeakLong(L, settings, "Full");
+      var halfAlloc=buildAllocation(wToHalf,level,false);
+      var halfPlan=planMacrocycle(halfAlloc,level,startVolAdj,L.capHalf,L.growth,L.cycle,L.recoveryDrop);
+      var halfStartLong = safeStartLong(maxRun, halfPeak);
+      var halfLong=longRunSeries(halfAlloc.accumWeeks+halfAlloc.transWeeks, halfAlloc.realizationWeeks, halfAlloc.taperWeeks, halfPeak, L.cycle, halfStartLong);
+      halfPlan.weeks.forEach(function(w,i){ schedule.push({block:w.block, volume:w.volume, macro:"Half", longRun:halfLong.series[i], recovery:w.recovery}); });
+      schedule.push({ block:"Transition", volume:halfPlan.peak*0.45, macro:"전환주", longRun: halfLong.achievedPeak*0.4 });
+      var fullAlloc=buildAllocation(fullPhaseWeeks,level,true,L.accumRatio*0.5);
+      var fullStart=Math.max(halfPlan.peak*0.75, startVolAdj);
+      var fullPlan=planMacrocycle(fullAlloc,level,fullStart,L.capFull,L.growth,L.cycle,L.recoveryDrop);
+      var fullStartLong = Math.min(halfLong.achievedPeak*0.85, fullPeak*0.65);
+      var fullLong=longRunSeries(fullAlloc.accumWeeks+fullAlloc.transWeeks, fullAlloc.realizationWeeks, fullAlloc.taperWeeks, fullPeak, L.cycle, fullStartLong);
+      fullPlan.weeks.forEach(function(w,i){ schedule.push({block:w.block, volume:w.volume, macro:"Full", longRun:fullLong.series[i], recovery:w.recovery}); });
+      return { schedule:schedule, start:start, raceDate:fullDate, halfDate:halfDate, achievedPeaks:{half:halfLong.achievedPeak, full:fullLong.achievedPeak}, idealPeaks:{half:halfPeak, full:fullPeak} };
+    } else {
+      var isFull = settings.goal==="full";
+      var macro = isFull ? "Full" : "Half";
+      var race=parseDate(settings.raceDate);
+      var tw=Math.max(calWeeks(start,race),3);
+      var alloc=buildAllocation(tw,level,isFull);
+      var plan=planMacrocycle(alloc,level,startVolAdj, isFull?L.capFull:L.capHalf, L.growth,L.cycle,L.recoveryDrop);
+      var peakLong = effPeakLong(L, settings, macro);
+      var startLong = safeStartLong(maxRun, peakLong);
+      var longSeries=longRunSeries(alloc.accumWeeks+alloc.transWeeks, alloc.realizationWeeks, alloc.taperWeeks, peakLong, L.cycle, startLong);
+      plan.weeks.forEach(function(w,i){ schedule.push({block:w.block, volume:w.volume, macro:macro, longRun:longSeries.series[i], recovery:w.recovery}); });
+      return { schedule:schedule, start:start, raceDate:race, achievedPeaks:{ single: longSeries.achievedPeak }, idealPeak: peakLong, buildWeeks: alloc.accumWeeks+alloc.transWeeks, tailWeeks: alloc.realizationWeeks+alloc.taperWeeks, startLong:startLong };
+    }
+  }
+
+  function intensityRatio(block, level){
+    var L=LEVELS[level];
+    switch(block){
+      case "Accumulation": return L.ratio.easy+":"+L.ratio.mod+":"+L.ratio.hard;
+      case "Transmutation": return (L.ratio.easy-8)+":"+(L.ratio.mod+3)+":"+(L.ratio.hard+5);
+      case "Realization": return "70:15:15";
+      case "Taper": return "85:5:10";
+      case "Transition": return "95:5:0";
+    }
+    return "-";
+  }
+
+  // 세션 구성은 강의자료의 Half/Full 전략표를 따른다.
+  //  Half: 핵심 강도 Threshold/CS 부근, long run = 유산소 기반 + 후반 고강도 유지, 특이성 = 목표 속도 유지
+  //  Full: 핵심 강도 LT1–LT2 사이·MP 중심, long run = time-on-feet·보급·후반 MP 유지, 특이성 = 목표 속도 × 긴 노출시간
+  // 보강운동(근력·플라이오)은 러닝 세션과 분리해 주차 카드의 "보강" 줄에서 안내한다.
+  var SESSION_POOLS = {
+    Accumulation: { long:"롱런 (이지)", key:[], fillers:["미들런 (이지, 중간 거리)","이지 러닝","이지 러닝","이지 러닝","이지 러닝"] },
+    Transmutation: { long:"롱런 (이지 + 후반 강도 유지)", key:["역치(Threshold) 인터벌 (고강도)","Tempo 지속주 (중강도)"], fillers:["이지 러닝","이지 러닝","이지 러닝","이지 러닝"] },
+    Realization: { long:"롱런 + 후반 목표페이스 구간", key:["레이스페이스 인터벌 (목표 속도 유지)","짧은 역치(threshold) 유지"], fillers:["이지 러닝","이지 러닝","이지 러닝"] },
+    Taper: { long:"짧은 이지 + 레이스페이스 소량", key:["짧고 날카로운 자극(소량)"], fillers:["이지 짧게","가벼운 조깅 (짧게)","이지 짧게"] },
+    Transition: { long:"이지 짧게", key:[], fillers:["가벼운 조깅 (짧게)","이지 짧게","가벼운 조깅 (짧게)"] }
+  };
+  var FULL_OVERRIDES = {
+    Accumulation: { long:"롱런 (이지, 시간 늘리기)" },
+    Transmutation: { long:"롱런 (시간 늘리기 · 보급 연습)", key:["MP 지속주 (마라톤 페이스)","Tempo 지속주 (중강도)"] },
+    Realization: { long:"롱런 + 후반 MP 구간 (보급·신발·코스 리허설)", key:["MP 지속주 (목표 페이스로 길게)","짧은 역치(threshold) 유지"] }
+  };
+  function getPools(block, macro){
+    var p = SESSION_POOLS[block];
+    if(macro==="Full" && FULL_OVERRIDES[block]){ var o=FULL_OVERRIDES[block]; return { long:o.long||p.long, key:o.key||p.key, fillers:p.fillers }; }
+    return p;
+  }
+  var MIN_EASY_KM = { beginner:3, intermediate:4, advanced:5 };
+  function minEasyFor(block, level){
+    var base = MIN_EASY_KM[level];
+    if(block==="Taper" || block==="Transition") return Math.max(base*0.5, 1.5);
+    return base;
+  }
+  function circDist(a,b){ var d=Math.abs(a-b); return Math.min(d, 7-d); }
+  function assignDaySessions(block, selectedBoolArr, weeklyVolume, level, longRunTarget, macro){
+    var pools = getPools(block, macro);
+    var selectedIdx = []; for(var d=0;d<7;d++){ if(selectedBoolArr[d]) selectedIdx.push(d); }
+    var result = [];
+    for(var i=0;i<7;i++) result.push({active:false, session:"휴식", km:0});
+    result.hardAdjacent = false;
+    if(selectedIdx.length===0) return result;
+    var longDay = selectedIdx.indexOf(5)>=0 ? 5 : (selectedIdx.indexOf(6)>=0 ? 6 : selectedIdx[selectedIdx.length-1]);
+    var remaining = selectedIdx.filter(function(d){ return d!==longDay; });
+    var assign = {}; assign[longDay] = pools.long;
+    // 강의자료: hard day 간격과 연속 훈련일을 함께 본다 → 핵심 세션은 롱런·다른 핵심 세션과 가장 멀리 떨어진 요일에 둔다.
+    var hard = [longDay];
+    var keyPool = pools.key.slice(); var rem = remaining.slice();
+    while(rem.length && keyPool.length){
+      var best=-1, bestScore=-1;
+      rem.forEach(function(dd){
+        var sc = Math.min.apply(null, hard.map(function(h){ return circDist(dd,h); }));
+        if(sc>bestScore){ bestScore=sc; best=dd; }
+      });
+      assign[best] = keyPool.shift(); hard.push(best);
+      rem = rem.filter(function(x){ return x!==best; });
+    }
+    var fillerPool = pools.fillers.slice();
+    rem.forEach(function(dd){ assign[dd] = fillerPool.length?fillerPool.shift():"이지 러닝"; });
+    var adj=false;
+    for(var a1=0;a1<hard.length;a1++){ for(var a2=a1+1;a2<hard.length;a2++){ if(circDist(hard[a1],hard[a2])===1) adj=true; } }
+    result.hardAdjacent = adj;
+
+    var n = selectedIdx.length;
+    var L = LEVELS[level];
+    var fallback = weeklyVolume*L.longRatio;
+    var target = (longRunTarget!=null) ? longRunTarget : fallback;
+    var otherIdx = selectedIdx.filter(function(d){ return d!==longDay; });
+    var kmByDay = {};
+    if(n===1){ kmByDay[longDay] = Math.min(weeklyVolume, target); }
+    else {
+      var longKm = target;
+      var floor = minEasyFor(block, level);
+      var light = (block==="Taper" || block==="Transition");
+      // 날마다 역할(미들런/템포/MP/인터벌/이지)이 다르므로 가중치로 거리를 다르게 배분한다.
+      function dayWeight(label){
+        if(label.indexOf("미들")>=0) return 1.5;
+        if(label.indexOf("Tempo")>=0) return 1.3;
+        if(label.indexOf("MP")>=0) return 1.2;
+        if(label.indexOf("인터벌")>=0 || label.toLowerCase().indexOf("threshold")>=0) return 1.0;
+        if(label.indexOf("짧게")>=0) return 0.6;
+        return 0.8;
+      }
+      var minPerDay = light ? floor : Math.max(floor, longKm*0.3);
+      var othersTotal = Math.max(weeklyVolume - longKm, otherIdx.length*minPerDay);
+      var sumW = otherIdx.reduce(function(a,dd){ return a+dayWeight(assign[dd]); },0);
+      var cap = longKm*(light?0.9:0.85);
+      kmByDay[longDay] = longKm;
+      otherIdx.forEach(function(dd){
+        var km = othersTotal*dayWeight(assign[dd])/sumW;
+        kmByDay[dd] = Math.min(Math.max(km, floor), Math.max(cap, floor));
+      });
+    }
+    selectedIdx.forEach(function(d){ result[d] = { active:true, session: assign[d], km: kmByDay[d] }; });
+    return result;
+  }
+
+  // ---------- 목표 페이스 ----------
+  var HALF_KM = 21.0975, FULL_KM = 42.195;
+  function predictedPaceSec(pace10k, distKm){ return pace10k*10*Math.pow(distKm/10,1.06)/distKm; }
+  function racePaceFor(s, macro){
+    var isFull = macro==="Full";
+    var dist = isFull ? FULL_KM : HALF_KM;
+    var goalSec = isFull ? s.goalFullSec : s.goalHalfSec;
+    if(goalSec) return { sec: goalSec/dist, isGoal:true };
+    return { sec: predictedPaceSec(s.pace10k, dist), isGoal:false };
+  }
+  function sessionPace(label, s, macro){
+    var race = racePaceFor(s, macro).sec;
+    var thr = s.pace10k*1.02;
+    var easy = easySecFor(s, macro);
+    if(label.indexOf("레이스페이스")>=0 || label.indexOf("목표페이스")>=0 || label.indexOf("짧고 날카로운")>=0 || label.indexOf("MP")>=0 || label.indexOf("🏁")>=0) return race;
+    if(label.toLowerCase().indexOf("threshold")>=0) return thr;
+    if(label.indexOf("Tempo")>=0) return (thr+race)/2;
+    if(label.indexOf("이지")>=0 || label.indexOf("미들")>=0 || label.indexOf("롱런")>=0 || label.indexOf("조깅")>=0) return easy;
+    return null;
+  }
+  // 세션 라벨에 페이스·예상 시간을 붙이고, 90분 이상 롱런에는 보급 연습을 표시한다
+  // (강의자료: Half도 예상 완주 90분 이상이면 탄수화물 가용성 확인, Full은 보급을 하나의 capacity로 본다).
+  function withPaces(days, s, macro){
+    var out = days.map(function(d){
+      if(!d.active) return d;
+      var pc = sessionPace(d.session, s, macro);
+      var mins = pc ? d.km*pc/60 : null;
+      var txt = d.session + (pc ? ' · '+fmtPace(pc)+'/km' : '');
+      if(!d.event && d.session.indexOf("롱런")>=0 && d.session.indexOf("보급")<0 && mins!=null && mins>=90) txt += ' · 보급 연습';
+      return { active:d.active, session:txt, km:d.km, pace:pc, min:mins, event:d.event };
+    });
+    out.hardAdjacent = days.hardAdjacent;
+    return out;
+  }
+  function raceEventsOf(s){
+    if(s.goal==="half2full") return [{date:parseDate(s.halfDate), macro:"Half"},{date:parseDate(s.raceDate), macro:"Full"}];
+    return [{date:parseDate(s.raceDate), macro: s.goal==="full"?"Full":"Half"}];
+  }
+  // 한 주의 요일별(월~일) 계획. 대회가 든 주는 대회·전날·대회 후를 날짜 기준으로 덮어쓴다.
+  function buildWeekDays(i, w, s, built){
+    var pattern = getWeekPattern(i);
+    var days = assignDaySessions(w.block, pattern, w.volume, s.level, w.longRun, w.macro);
+    var weekStart = addDays(built.start, i*7);
+    raceEventsOf(s).forEach(function(ev){
+      var r = dayDiff(weekStart, ev.date);
+      if(r<0 || r>7) return;
+      var isFull = ev.macro==="Full";
+      var small = Math.max(minEasyFor("Taper", s.level), 2.5);
+      var sharpIdx = -1, bestGap = 99;
+      for(var k=0;k<=r-2;k++){ if(pattern[k]){ var gap=Math.abs(k-(r-4)); if(gap<bestGap){ bestGap=gap; sharpIdx=k; } } }
+      for(var k2=0;k2<=r-2;k2++){
+        if(!pattern[k2]) days[k2] = {active:false, session:"휴식", km:0};
+        else if(k2===sharpIdx) days[k2] = {active:true, session:"짧고 날카로운 자극 (레이스페이스 소량)", km:Math.max(3.5, w.volume*0.18)};
+        else days[k2] = {active:true, session:"이지 짧게", km:small};
+      }
+      if(r-1>=0){
+        days[r-1] = { active:true, event:"eve", km:isFull?1.5:2.5,
+          session: isFull ? "전날 조깅 10~15분 (또는 완전 휴식)" : "전날 조깅 10~20분 + 스트라이드 2~4회" };
+      }
+      if(r<=6){
+        days[r] = { active:true, event:"race", km:isFull?FULL_KM:HALF_KM, session:"🏁 대회 ("+(isFull?"풀":"하프")+")" };
+        for(var k3=r+1;k3<7;k3++) days[k3] = {active:false, session:"대회 후 회복 (러닝 쉬기)", km:0};
+      }
+      days.hardAdjacent = false;
+    });
+    return withPaces(days, s, w.macro);
+  }
+  // 강의자료: 코스 요구도 = 거리 × 시간 × 상대강도 × 환경. 같은 42.195km도 2시간40분 러너와 5시간 러너는
+  // 다른 사건이므로 거리뿐 아니라 time-on-feet과 상대강도를 함께 본다. 병력은 위험 맥락의 요소로 확인한다.
+  function courseDemandHtml(s){
+    var prof = getActiveProfile();
+    var races = s.goal==="half2full" ? ["Half","Full"] : [s.goal==="full"?"Full":"Half"];
+    var lines = races.map(function(mc){
+      var dist = mc==="Full"?FULL_KM:HALF_KM;
+      var goalSec = mc==="Full" ? s.goalFullSec : s.goalHalfSec;
+      var sec = goalSec || predictedPaceSec(s.pace10k, dist)*dist;
+      return (mc==="Full"?"풀":"하프")+" 예상 경기시간 약 <b>"+fmtDur(sec/60)+"</b>";
+    }).join(" · ");
+    var html = '<div style="border-top:1px solid var(--line); margin-top:10px; padding-top:10px;">';
+    html += '<div style="font-weight:700; margin-bottom:4px;">코스 요구도</div>';
+    html += '<p class="note-inline" style="margin:0 0 4px;">'+lines+'. 같은 거리라도 오래 달릴수록 몸이 받는 충격과 열 부담이 커지므로, 롱런은 거리와 함께 달린 시간으로도 확인합니다.</p>';
+    html += '<p class="note-inline" style="margin:0 0 4px;">'+(s.courseNote ? '코스·환경 메모: <b>'+String(s.courseNote).replace(/</g,"&lt;")+'</b> — 고도·노면·기온·습도·바람·급수 여건에 맞춰 페이스와 보급 계획을 조정하세요.' : '코스·환경 메모가 없습니다. 고도·노면·기온·습도·바람·급수 가능성은 코스 요구도를 바꾸므로 설정 탭에 적어두면 좋습니다.')+'</p>';
+    if(prof && prof.injury) html += '<p class="note-inline" style="margin:0; color:var(--amber);">병력: <b>'+String(prof.injury).replace(/</g,"&lt;")+'</b> — 해당 부위의 운동 중 통증, 종료 후 증상, 다음날 기저선 회복 여부를 우선 확인하고, 반응이 나빠지면 부하를 낮추세요.</p>';
+    html += '</div>';
+    return html;
+  }
+  function fmtHMS(sec){ sec=Math.round(sec); var h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), x=sec%60; return h+":"+pad2(m)+":"+pad2(x); }
+  function goalPaceHtml(s){
+    var races = s.goal==="half2full" ? ["Half","Full"] : [s.goal==="full"?"Full":"Half"];
+    return races.map(function(mc){
+      var isFull = mc==="Full";
+      var dist = isFull?FULL_KM:HALF_KM;
+      var goalSec = isFull ? s.goalFullSec : s.goalHalfSec;
+      var predPace = predictedPaceSec(s.pace10k, dist);
+      var predTime = predPace*dist;
+      var name = isFull?"풀 마라톤":"하프 마라톤";
+      var html = '<div style="margin-bottom:12px;"><div style="font-weight:700; margin-bottom:6px;">'+name+'</div>';
+      html += '<div class="zone-row"><span class="zone-name">현재 기록 기준 예상</span><span class="zone-val">'+fmtHMS(predTime)+' ('+fmtPace(predPace)+'/km)</span></div>';
+      if(goalSec){
+        var gp = goalSec/dist;
+        var diff = (predPace-gp)/predPace*100;
+        var verdict, cls;
+        if(diff<-2){ verdict = "현재 기록 기준 예상보다 여유 있는 목표입니다."; cls="ok"; }
+        else if(diff<=2){ verdict = "현재 기록 기준으로 현실적인 목표입니다."; cls="ok"; }
+        else if(diff<=6){ verdict = "도전적이지만 준비 기간 동안의 훈련으로 노려볼 만한 목표입니다."; cls="warn"; }
+        else { verdict = "현재 기록보다 꽤 빠른 목표입니다. 기간 안에 달성하기 어려울 수 있어, 목표를 조정하거나 중간에 기록을 다시 재 보는 것을 권장합니다."; cls="alert"; }
+        html += '<div class="zone-row"><span class="zone-name">내 목표</span><span class="zone-val">'+fmtHMS(goalSec)+' ('+fmtPace(gp)+'/km)</span></div>';
+        html += '<div class="flag-box '+cls+'" style="margin-top:8px;">'+verdict+' <span class="mono" style="opacity:.75;">(예상보다 '+Math.abs(diff).toFixed(1)+'% '+(diff>=0?'빠른':'느린')+' 목표)</span></div>';
+        html += '<p class="note-inline">대회 페이스 훈련과 롱런 후반 구간은 이 목표 페이스로 표시됩니다.</p>';
+      } else {
+        html += '<p class="note-inline">목표 기록이 없어 대회 페이스 훈련은 예상 페이스('+fmtPace(predPace)+'/km)로 표시됩니다. 설정 탭에서 목표 기록을 넣으면 그 페이스로 바뀝니다.</p>';
+      }
+      return html+'</div>';
+    }).join("");
+  }
+
+  // ---------- Profile tab ----------
+  var editingProfileId = null;
+  var pfGenderBtns = document.querySelectorAll("#pf-gender button");
+  pfGenderBtns.forEach(function(b){ b.addEventListener("click", function(){ pfGenderBtns.forEach(function(x){x.classList.remove("active");}); b.classList.add("active"); }); });
+
+  function levelBadgeHtml(profileId){
+    var d = state.data[profileId];
+    if(!d || !d.settings) return '<span style="opacity:.7;">프로그램 없음</span>';
+    return '<span class="badge '+d.settings.level+'">'+LEVELS[d.settings.level].label+'</span>';
+  }
+  function renderProfileList(){
+    var ids = Object.keys(state.profiles);
+    var el = document.getElementById("profileList");
+    if(ids.length===0){ el.innerHTML = '<div class="empty">아직 프로필이 없습니다. 아래에서 만들어 주세요.</div>'; }
+    else {
+      el.innerHTML = ids.map(function(id){
+        var p = state.profiles[id];
+        var isActive = id===state.activeId;
+        var genderLabel = p.gender==="female"?"여성":"남성";
+        var logCount = (state.data[id] && state.data[id].logs) ? Object.keys(state.data[id].logs).length : 0;
+        return '<div class="profile-item'+(isActive?' active-profile':'')+'">' +
+          '<div class="pinfo"><div class="pname">'+p.name+(isActive?' <span class="active-tag">● 사용 중</span>':'')+'</div>' +
+          '<div class="pmeta">'+genderLabel+' · '+(p.age||'-')+'세 · 최대'+p.maxRun+'km · '+levelBadgeHtml(id)+' · 기록 '+logCount+'일</div></div>' +
+          '<div class="pbtns">' +
+          (isActive?'':'<button class="btn small select-profile-btn" data-id="'+id+'">선택</button>') +
+          '<button class="btn small secondary edit-profile-btn" data-id="'+id+'">수정</button>' +
+          '<button class="btn small danger delete-profile-btn" data-id="'+id+'">삭제</button>' +
+          '</div></div>';
+      }).join("");
+    }
+    document.getElementById("profilePill").textContent = getActiveProfile() ? getActiveProfile().name+" ▾" : "프로필 선택";
+  }
+  function openProfileForm(profile){
+    editingProfileId = profile ? profile.id : null;
+    document.getElementById("profileFormTitle").textContent = profile ? "프로필 수정" : "새 프로필";
+    document.getElementById("pf-id").value = profile ? profile.id : "";
+    document.getElementById("pf-name").value = profile ? profile.name : "";
+    document.getElementById("pf-age").value = profile ? profile.age : "";
+    document.getElementById("pf-weight").value = profile ? profile.weight : "";
+    document.getElementById("pf-5min").value = profile ? profile.fiveMin : "";
+    document.getElementById("pf-5sec").value = profile ? profile.fiveSec : "";
+    document.getElementById("pf-5hr").value = profile ? profile.fiveHR : "";
+    document.getElementById("pf-maxrun").value = profile ? profile.maxRun : "";
+    document.getElementById("pf-injury").value = profile ? (profile.injury||"") : "";
+    pfGenderBtns.forEach(function(b){ b.classList.toggle("active", profile && b.getAttribute("data-g")===profile.gender); });
+    document.getElementById("profileFormCard").style.display = "block";
+    document.getElementById("profileFormCard").scrollIntoView({behavior:"smooth", block:"start"});
+  }
+  document.getElementById("newProfileBtn").addEventListener("click", function(){ openProfileForm(null); });
+  document.getElementById("pf-cancel").addEventListener("click", function(){ document.getElementById("profileFormCard").style.display="none"; });
+  document.getElementById("pf-save").addEventListener("click", function(){
+    var name = document.getElementById("pf-name").value.trim();
+    var genderBtn = document.querySelector("#pf-gender button.active");
+    var gender = genderBtn ? genderBtn.getAttribute("data-g") : null;
+    var age = parseFloat(document.getElementById("pf-age").value)||null;
+    var weight = parseFloat(document.getElementById("pf-weight").value)||null;
+    var fiveMin = parseFloat(document.getElementById("pf-5min").value)||0;
+    var fiveSec = parseFloat(document.getElementById("pf-5sec").value)||0;
+    var fiveHR = parseFloat(document.getElementById("pf-5hr").value)||0;
+    var maxRun = parseFloat(document.getElementById("pf-maxrun").value)||0;
+    if(!name || !gender || (fiveMin===0&&fiveSec===0) || !fiveHR || !maxRun){
+      notify("이름, 성별, 5km 기록(시간·심박수), 최대 완주거리를 모두 입력해 주세요."); return;
+    }
+    var id = editingProfileId || ("p_"+Date.now());
+    state.profiles[id] = { id:id, name:name, gender:gender, age:age, weight:weight, fiveMin:fiveMin, fiveSec:fiveSec, fiveHR:fiveHR, maxRun:maxRun, injury:document.getElementById("pf-injury").value.trim() };
+    if(!editingProfileId) state.activeId = id;
+    saveState();
+    document.getElementById("profileFormCard").style.display = "none";
+    renderProfileList();
+    renderSetupBody();
+  });
+  document.getElementById("profileList").addEventListener("click", function(e){
+    var sel = e.target.closest(".select-profile-btn");
+    if(sel){ state.activeId = sel.getAttribute("data-id"); saveState(); renderAll(); return; }
+    var edit = e.target.closest(".edit-profile-btn");
+    if(edit){ openProfileForm(state.profiles[edit.getAttribute("data-id")]); return; }
+    var del = e.target.closest(".delete-profile-btn");
+    if(del){
+      var id = del.getAttribute("data-id");
+      askConfirm(state.profiles[id].name+" 프로필과 저장된 기록을 모두 삭제할까요?", function(){
+        delete state.profiles[id];
+        delete state.data[id];
+        if(state.activeId===id) state.activeId = Object.keys(state.profiles)[0] || null;
+        saveState(); renderAll();
+        notify("프로필을 삭제했습니다.");
+      });
+    }
+  });
+  document.getElementById("profilePill").addEventListener("click", function(){ switchTab("profile"); });
+
+  // ---------- Setup tab ----------
+  var goalSegBtns = document.querySelectorAll("#goalSeg button");
+  var currentGoal = "half";
+  goalSegBtns.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      goalSegBtns.forEach(function(b){ b.classList.remove("active"); });
+      btn.classList.add("active");
+      currentGoal = btn.getAttribute("data-goal");
+      document.getElementById("halfDateField").style.display = currentGoal==="half2full" ? "block":"none";
+      document.getElementById("raceDateLabel").textContent = currentGoal==="half2full" ? "풀 마라톤 대회일" : (currentGoal==="full" ? "풀 마라톤 대회일" : "하프 마라톤 대회일");
+      updateGoalFields();
+    });
+  });
+  goalSegBtns[0].classList.add("active");
+  function updateGoalFields(){
+    document.getElementById("goalHalfField").style.display = (currentGoal==="half"||currentGoal==="half2full") ? "block":"none";
+    document.getElementById("goalFullField").style.display = (currentGoal==="full"||currentGoal==="half2full") ? "block":"none";
+  }
+  updateGoalFields();
+
+  var defaultWeekdayPattern = [true,false,true,false,true,true,false];
+  var weekdayPickerBtns = document.querySelectorAll("#weekdayPicker button");
+  function renderWeekdayPicker(pattern){ weekdayPickerBtns.forEach(function(b,i){ b.classList.toggle("active", !!pattern[i]); }); }
+  renderWeekdayPicker(defaultWeekdayPattern);
+  weekdayPickerBtns.forEach(function(b){ b.addEventListener("click", function(){ b.classList.toggle("active"); }); });
+  function getPatternFromUI(){ var arr=[]; weekdayPickerBtns.forEach(function(b){ arr.push(b.classList.contains("active")); }); return arr; }
+
+  function renderSetupBody(){
+    var profile = getActiveProfile();
+    var infoEl = document.getElementById("activeProfileInfo");
+    if(!profile){
+      infoEl.innerHTML = '<p class="hint" style="margin:0;">아직 선택된 프로필이 없습니다. <b>프로필</b> 탭에서 먼저 만들어 주세요.</p>';
+      document.getElementById("setupBody").style.display = "none";
+      return;
+    }
+    var genderLabel = profile.gender==="female"?"여성":"남성";
+    infoEl.innerHTML = '<p style="margin:0 0 4px; font-weight:700;">'+profile.name+'</p>' +
+      '<p class="hint" style="margin:0;">'+genderLabel+' · '+(profile.age||'-')+'세 · '+(profile.weight||'-')+'kg · 5km '+profile.fiveMin+'분'+profile.fiveSec+'초 · 최대'+profile.maxRun+'km</p>';
+    document.getElementById("setupBody").style.display = "block";
+
+    var d = getActiveData();
+    var s = d.settings;
+    if(s){
+      document.getElementById("startDate").value=s.startDate;
+      document.getElementById("raceDate").value=s.raceDate;
+      if(s.halfDate) document.getElementById("halfDate").value=s.halfDate;
+      goalSegBtns.forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-goal")===s.goal); });
+      currentGoal=s.goal;
+      document.getElementById("halfDateField").style.display = s.goal==="half2full"?"block":"none";
+      document.getElementById("raceDateLabel").textContent = s.goal==="half2full"?"풀 마라톤 대회일":(s.goal==="full"?"풀 마라톤 대회일":"하프 마라톤 대회일");
+      renderWeekdayPicker(s.weekdayPattern||defaultWeekdayPattern);
+      updateGoalFields();
+      document.getElementById("levelOverride").value = s.levelOverride || "";
+      document.getElementById("courseNote").value = s.courseNote || "";
+      document.getElementById("gh-h").value = s.goalHalfSec ? Math.floor(s.goalHalfSec/3600) : "";
+      document.getElementById("gh-m").value = s.goalHalfSec ? Math.round((s.goalHalfSec%3600)/60) : "";
+      document.getElementById("gf-h").value = s.goalFullSec ? Math.floor(s.goalFullSec/3600) : "";
+      document.getElementById("gf-m").value = s.goalFullSec ? Math.round((s.goalFullSec%3600)/60) : "";
+      document.getElementById("resultCard").style.display="block";
+      var built=buildSchedule(s);
+      document.getElementById("resWeeks").textContent = built.schedule.length+"주";
+      document.getElementById("resPace").textContent = fmtPace(s.pace10k);
+      var badge=document.getElementById("resLevel");
+      badge.textContent=LEVELS[s.level].label; badge.className="num mono badge "+s.level;
+    } else {
+      document.getElementById("resultCard").style.display="none";
+      document.getElementById("levelOverride").value = "";
+      renderWeekdayPicker(defaultWeekdayPattern);
+    }
+  }
+
+  document.getElementById("calcBtn").addEventListener("click", function(){
+    var profile = getActiveProfile();
+    if(!profile){ notify("먼저 프로필을 선택하거나 만들어 주세요."); switchTab("profile"); return; }
+    var startDate=document.getElementById("startDate").value;
+    var raceDate=document.getElementById("raceDate").value;
+    var halfDate=document.getElementById("halfDate").value;
+    var pattern=getPatternFromUI();
+    if(!startDate||!raceDate||(currentGoal==="half2full"&&!halfDate)){
+      notify("시작일과 대회일을 모두 입력해 주세요."); return;
+    }
+    if(pattern.every(function(v){return !v;})){ notify("훈련 가능 요일을 최소 1일 이상 선택해 주세요."); return; }
+
+    var fiveSec = profile.fiveMin*60+profile.fiveSec;
+    var tenEquivSec = fiveKmToTenEquivSec(fiveSec);
+    var autoLevel = classifyLevel(tenEquivSec, profile.gender);
+    var levelOverride = document.getElementById("levelOverride").value;
+    var level = levelOverride || autoLevel;
+    var pace10k = tenEquivSec/10;
+    var lthr = profile.fiveHR*0.97;
+
+    var ghS = (parseFloat(document.getElementById("gh-h").value)||0)*3600 + (parseFloat(document.getElementById("gh-m").value)||0)*60;
+    var gfS = (parseFloat(document.getElementById("gf-h").value)||0)*3600 + (parseFloat(document.getElementById("gf-m").value)||0)*60;
+    var d = getActiveData();
+    d.settings = { goal:currentGoal, startDate:startDate, raceDate:raceDate, halfDate:halfDate, level:level, autoLevel:autoLevel, levelOverride:levelOverride, pace10k:pace10k, testHR:lthr, maxRun:profile.maxRun, weekdayPattern:pattern, goalHalfSec: ghS||null, goalFullSec: gfS||null, courseNote: document.getElementById("courseNote").value.trim() };
+    d.weekOverrides = {};
+    saveState(); renderAll(); switchTab("program");
+  });
+
+  // ---------- Reference tables ----------
+  function buildLevelRefTable(currentLevel){
+    var rows = [
+      {key:"beginner", time:"58분 이상", half:LEVELS.beginner.peakLongHalf, full:LEVELS.beginner.peakLongFull},
+      {key:"intermediate", time:"42~58분", half:LEVELS.intermediate.peakLongHalf, full:LEVELS.intermediate.peakLongFull},
+      {key:"advanced", time:"42분 미만", half:LEVELS.advanced.peakLongHalf, full:LEVELS.advanced.peakLongFull}
+    ];
+    var html = '<thead><tr><th>레벨</th><th>10km 환산 기준</th><th class="num">Half 롱런 목표</th><th class="num">Full 롱런 목표</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      html += '<tr class="'+(r.key===currentLevel?'current-level':'')+'"><td>'+LEVELS[r.key].label+'</td><td>'+r.time+'</td><td class="num">'+r.half+'km</td><td class="num">'+r.full+'km</td></tr>';
+    });
+    html += '</tbody>';
+    return html;
+  }
+  function buildAcwrRefTable(currentValue){
+    var rows = [
+      {range:"0.8 미만", label:"최근 부하가 평소보다 적음", lo:-Infinity, hi:0.8},
+      {range:"0.8 ~ 1.3", label:"최근 부하가 평소 범위", lo:0.8, hi:1.3},
+      {range:"1.3 ~ 1.5", label:"부하 증가 — 회복 신호 확인", lo:1.3, hi:1.5},
+      {range:"1.5 초과", label:"부하 급증 — 회복·통증 신호 우선 확인", lo:1.5, hi:Infinity}
+    ];
+    var html = '<thead><tr><th>ACWR 범위</th><th>해석</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      var isCurrent = currentValue!=null && currentValue>=r.lo && currentValue<r.hi;
+      html += '<tr class="'+(isCurrent?'current-level':'')+'"><td class="mono">'+r.range+'</td><td>'+r.label+'</td></tr>';
+    });
+    html += '</tbody>';
+    return html;
+  }
+
+  // ---------- Program rendering ----------
+  function getWeekPattern(i){
+    var d = getActiveData();
+    return d.weekOverrides[i] || (d.settings.weekdayPattern||defaultWeekdayPattern);
+  }
+
+  var STRENGTH_BY_BLOCK = {
+    Accumulation: "보강: 주 2회 — 무거운 주요 운동 3–5세트×3–6회, 보조 운동 2–4세트×6–12회. 점프 운동은 적은 횟수부터.",
+    Transmutation: "보강: 같은 양을 유지하고, 점프 운동은 러닝 총량을 보며 조금씩 늘립니다.",
+    Realization: "보강: 세트 수는 줄이고 무게·질은 유지. 롱런이나 핵심 훈련 전날에는 피합니다.",
+    Taper: "보강: 새로운 운동, 근육통을 남기는 운동은 빼고 짧은 유지 운동만.",
+    Transition: "보강: 회복 중심으로 가볍게."
+  };
+  function evalTextFor(macro){
+    return macro==="Full" ? "풀은 90–180분 달린 뒤에도 마라톤 페이스와 자세가 유지되는지" : "하프는 60–90분 달린 뒤 역치 페이스가 얼마나 떨어지는지";
+  }
+
+  function renderProgram(){
+    var d = getActiveData();
+    var s = d ? d.settings : null;
+    if(!s){ document.getElementById("programEmpty").style.display="block"; document.getElementById("programContent").style.display="none"; return; }
+    document.getElementById("programEmpty").style.display="none";
+    document.getElementById("programContent").style.display="block";
+
+    document.getElementById("goalPaceBox").innerHTML = goalPaceHtml(s) + courseDemandHtml(s);
+    var paces=computePaces(s.pace10k);
+    document.getElementById("paceTable").innerHTML = paces.map(function(p){
+      return '<div class="zone-row"><span class="zone-name">'+p.name+' <span class="zone-tag">'+p.zone+'</span></span><span class="zone-val">'+fmtPace(p.sec)+' /km</span></div>';
+    }).join("");
+    var zones=computeHRZones(s.testHR);
+    document.getElementById("hrZoneTable").innerHTML = zones.map(function(z){
+      return '<div class="zone-row"><span class="zone-dot" style="background:'+z.color+'"></span><span class="zone-name">'+z.name+'</span><span class="zone-val">'+z.lo+'–'+z.hi+' bpm</span></div>';
+    }).join("");
+    document.getElementById("levelRefTable").innerHTML = buildLevelRefTable(s.level);
+
+    var built=buildSchedule(s);
+    var noteEl = document.getElementById("achievedPeakNote");
+    var capNote = " 롱런은 달린 시간이 하프 150분, 풀 180분을 넘지 않게 제한했습니다.";
+    if(s.goal==="half2full"){
+      var ap = built.achievedPeaks, ip = built.idealPeaks;
+      noteEl.innerHTML = "입력하신 최대 완주거리("+s.maxRun+"km)에서 시작해, 이번 프로그램의 롱런은 하프 구간 약 <b>"+Math.round(ap.half)+"km</b>(목표 "+Math.round(ip.half)+"km), 풀 구간 약 <b>"+Math.round(ap.full)+"km</b>(목표 "+Math.round(ip.full)+"km)까지 올라갑니다."+capNote;
+    } else {
+      var ap2 = built.achievedPeaks.single, ideal = built.idealPeak;
+      var short = ap2 < ideal-1.5;
+      var raceName = s.goal==="full" ? "풀" : "하프";
+      var msg = "입력하신 최대 완주거리("+s.maxRun+"km)에서 시작해, 이번 프로그램의 롱런은 최대 약 <b>"+Math.round(ap2)+"km</b>까지 올라갑니다(목표 "+Math.round(ideal)+"km).";
+      if(short){
+        var need = weeksToReachLong(built.startLong, ideal, LEVELS[s.level].cycle);
+        msg += " "+raceName+" 대회 전에 그 거리까지 안전하게 올리려면 빌드업이 약 <b>"+need+"주</b> 필요합니다(현재 "+built.buildWeeks+"주). 대회까지 약 <b>"+(need+built.tailWeeks)+"주</b> 이상을 권장하며, 모자라면 시작일을 앞당기는 편이 낫습니다.";
+      }
+      noteEl.innerHTML = msg + capNote;
+    }
+
+    var todayStr=toDateStr(new Date());
+    var html="";
+    built.schedule.forEach(function(w,i){
+      var weekStart=addDays(built.start,i*7), weekEnd=addDays(weekStart,6);
+      var isCurrent = todayStr>=toDateStr(weekStart) && todayStr<=toDateStr(weekEnd);
+      var isPast = todayStr>toDateStr(weekEnd);
+      var pattern = getWeekPattern(i);
+      var days = buildWeekDays(i, w, s, built);
+      var actualTotal = days.reduce(function(sum,dd){ return sum+(dd.active?dd.km:0); },0);
+      var adjustedUp = actualTotal > w.volume+0.5 && w.block!=="Taper";
+      html += '<div class="weekcard'+(isCurrent?' is-current':'')+(isPast?' is-past':'')+'"'+(isCurrent?' id="currentWeek"':'')+'>';
+      html += '<div class="weekhead">';
+      html += '<div class="weekhead-top"><span class="wk">'+(i+1)+'주차'+(isCurrent?'<span class="now-tag">이번 주</span>':'')+'</span><span class="dates">'+fmtDateShort(weekStart)+' – '+fmtDateShort(weekEnd)+'</span></div>';
+      html += '<div class="weekhead-meta"><span class="blocktag '+w.block+'">'+BLOCK_LABEL[w.block]+'</span>'+(w.recovery?'<span class="blocktag Taper">회복·점검 주</span>':'')+'<span>주간 '+Math.round(actualTotal)+'km'+(adjustedUp?' (훈련 요일 수에 맞춰 '+Math.round(w.volume)+'km에서 조정)':'')+'</span><span>쉬움:중간:힘듦 = '+intensityRatio(w.block,s.level)+'</span></div>';
+      if(days.hardAdjacent) html += '<div class="week-note warn">⚠ 롱런과 핵심 훈련이 이틀 연속으로 붙어 있습니다. 가능하면 요일을 바꿔 사이에 하루를 두세요.</div>';
+      html += '<div class="week-note">'+STRENGTH_BY_BLOCK[w.block]+'</div>';
+      if(w.recovery) html += '<div class="week-note">회복주라고 몸이 저절로 회복되지는 않습니다. 이번 주에는 같은 페이스에서 심박·체감 강도, 롱런 전·후반 심박 차이, 한 발 카프 레이즈 횟수, 다음날 아침 뻣뻣함을 확인하세요. 기준: '+evalTextFor(w.macro)+'.</div>';
+      html += '<div class="weekday-picker" data-week="'+i+'">';
+      for(var dd=0; dd<7; dd++){ html += '<button class="daytoggle'+(pattern[dd]?' active':'')+'" data-week="'+i+'" data-day="'+dd+'">'+DAY_LABELS[dd]+'</button>'; }
+      html += '</div>';
+      html += '<div class="save-note" id="saveNote-'+i+'"></div>';
+      html += '</div>';
+
+      for(var widx=0; widx<7; widx++){
+        var dateObj = addDays(weekStart, widx);
+        var dateStr = toDateStr(dateObj);
+        var ds = days[widx];
+        var log = d.logs[dateStr];
+        var logged = !!log && (log.sleep!=null || log.ran);
+        var beforeStart = dateStr < s.startDate;
+        html += '<details class="dayrow'+(ds.active?'':' rest')+'" id="day-'+dateStr+'">';
+        html += '<summary><span class="dname">'+DAY_LABELS[widx]+'</span><span class="dsession">'+ds.session+(dateStr===todayStr?' · <b>오늘</b>':'')+(beforeStart?' <span style="opacity:.55;">(시작 전)</span>':'')+' <span class="ddate">'+fmtDateShort(dateObj)+'</span></span>';
+        if(ds.active) html += '<span class="dkm">'+Math.round(ds.km*10)/10+'km'+(ds.min?' · '+fmtDur(ds.min):'')+'</span>';
+        html += '<span class="status-dot'+(logged?' logged':'')+'"></span></summary>';
+        html += renderDayForm(dateStr, ds, log);
+        html += '</details>';
+      }
+      html += '</div>';
+    });
+    document.getElementById("weekList").innerHTML = html;
+  }
+
+  function renderDayForm(dateStr, ds, log){
+    log = log || {};
+    var prof = getActiveProfile();
+    var female = prof && prof.gender==="female";
+    function v(x){ return x!=null ? x : ''; }
+    var html = '<div class="dayform" data-date="'+dateStr+'">';
+    html += '<div class="subtitle">회복 상태</div>';
+    html += '<div class="grid3">';
+    html += '<div class="fmini"><label>수면(h)</label><input type="number" step="0.5" class="f-sleep" value="'+v(log.sleep)+'"></div>';
+    html += '<div class="fmini"><label>피로도(1-10)</label><input type="number" min="1" max="10" class="f-fatigue" value="'+v(log.fatigue)+'"></div>';
+    html += '<div class="fmini"><label>훈련 의욕(1-10)</label><input type="number" min="1" max="10" class="f-motiv" value="'+v(log.motiv)+'"></div>';
+    html += '</div>';
+    html += '<div class="grid2" style="margin-top:8px;">';
+    html += '<div class="fmini"><label>아침 안정시 심박</label><input type="number" class="f-rhr" value="'+v(log.rhr)+'"></div>';
+    html += '<div class="fmini"><label>한 발 카프 레이즈 최대(회, 선택)</label><input type="number" class="f-calf" value="'+v(log.calf)+'"></div>';
+    html += '</div>';
+    html += '<div class="subtitle">몸의 반응</div>';
+    html += '<label class="checkline"><input type="checkbox" class="f-soreness" '+(log.soreness?'checked':'')+'> 평소보다 심한 근육통이나 한 곳이 아픈 통증이 있다</label>';
+    html += '<label class="checkline"><input type="checkbox" class="f-stiff" '+(log.stiff?'checked':'')+'> 아침에 뻣뻣하거나 걸음이 불편하다(전날 훈련 후)</label>';
+    if(female) html += '<label class="checkline"><input type="checkbox" class="f-cycle" '+(log.cycle?'checked':'')+'> 월경주기와 관련된 컨디션 변화가 있다</label>';
+    html += '<div class="subtitle">러닝 기록'+(ds.active?' (계획: '+ds.session+', '+Math.round(ds.km*10)/10+'km)':'')+'</div>';
+    html += '<label class="checkline"><input type="checkbox" class="f-ran" '+(log.ran?'checked':'')+'> 오늘 뛰었어요</label>';
+    html += '<div class="grid2">';
+    html += '<div class="fmini"><label>실제 거리(km)</label><input type="number" step="0.1" class="f-distance" value="'+v(log.distance)+'"></div>';
+    html += '<div class="fmini"><label>소요시간(분)</label><input type="number" class="f-duration" value="'+v(log.duration)+'"></div>';
+    html += '</div>';
+    html += '<div class="grid2" style="margin-top:8px;">';
+    html += '<div class="fmini"><label>평균 심박수</label><input type="number" class="f-avghr" value="'+v(log.avgHR)+'"></div>';
+    html += '<div class="fmini"><label>체감 강도 RPE (1-10)</label><input type="number" min="1" max="10" class="f-rpe" value="'+v(log.rpe)+'"></div>';
+    html += '</div>';
+    html += '<label class="checkline"><input type="checkbox" class="f-painrun" '+(log.painrun?'checked':'')+'> 달리는 동안 통증이 늘었다</label>';
+    html += '<div class="subtitle">후반 지구력 (선택 — 롱런·지속주를 같은 페이스로 달렸을 때)</div>';
+    html += '<div class="grid2">';
+    html += '<div class="fmini"><label>전반 평균 HR</label><input type="number" class="f-hr1" value="'+v(log.hr1)+'"></div>';
+    html += '<div class="fmini"><label>후반 평균 HR</label><input type="number" class="f-hr2" value="'+v(log.hr2)+'"></div>';
+    html += '</div>';
+    html += '<div class="fmini" style="margin-top:8px;"><label>메모 (보급·기온·MP 유지·신발 등)</label><input type="text" class="f-note" value="'+(log.note?String(log.note).replace(/"/g,'&quot;'):'')+'"></div>';
+    var hasExisting = log.sleep!=null || log.rhr!=null || log.fatigue!=null || log.motiv!=null || log.ran || log.distance!=null || log.soreness || log.stiff || log.painrun;
+    html += '<div class="formrow-btns">';
+    html += '<button class="btn small save-day-btn" data-date="'+dateStr+'">'+(hasExisting?'수정 저장':'저장')+'</button>';
+    if(hasExisting){ html += '<button class="btn small secondary delete-day-btn" data-date="'+dateStr+'">기록 삭제</button>'; }
+    html += '</div>';
+    html += '<div class="save-note" id="dayNote-'+dateStr+'"></div>';
+    html += '</div>';
+    return html;
+  }
+
+  document.getElementById("weekList").addEventListener("click", function(e){
+    var d = getActiveData();
+    var toggle = e.target.closest(".daytoggle");
+    if(toggle){
+      e.preventDefault();
+      var wk = parseInt(toggle.getAttribute("data-week"),10);
+      var day = parseInt(toggle.getAttribute("data-day"),10);
+      var pattern = getWeekPattern(wk).slice();
+      pattern[day] = !pattern[day];
+      d.weekOverrides[wk] = pattern;
+      saveState(); renderProgram();
+      var note = document.getElementById("saveNote-"+wk);
+      if(note){ note.textContent = "요일 설정이 저장되었습니다."; setTimeout(function(){ if(note) note.textContent=""; }, 2000); }
+      return;
+    }
+    var saveBtn = e.target.closest(".save-day-btn");
+    if(saveBtn){
+      var dateStr = saveBtn.getAttribute("data-date");
+      var form = saveBtn.closest(".dayform");
+      function num(sel){ var el=form.querySelector(sel); if(!el) return null; var x=parseFloat(el.value); return isNaN(x)?null:x; }
+      function chk(sel){ var el=form.querySelector(sel); return el ? el.checked : false; }
+      var ran = chk(".f-ran");
+      var duration = num(".f-duration"), rpe = num(".f-rpe");
+      var noteEl2 = form.querySelector(".f-note");
+      d.logs[dateStr] = {
+        sleep:num(".f-sleep"), rhr:num(".f-rhr"), fatigue:num(".f-fatigue"), motiv:num(".f-motiv"), calf:num(".f-calf"),
+        soreness:chk(".f-soreness"), stiff:chk(".f-stiff"), cycle:chk(".f-cycle"), painrun:chk(".f-painrun"),
+        ran:ran, distance:num(".f-distance"), duration:duration, avgHR:num(".f-avghr"), rpe:rpe,
+        hr1:num(".f-hr1"), hr2:num(".f-hr2"), note: noteEl2 ? noteEl2.value.trim() : "",
+        load: (ran && duration && rpe) ? duration*rpe : 0
+      };
+      saveState(); renderProgram(); renderDashboard();
+      var detailsEl = document.getElementById("day-"+dateStr);
+      if(detailsEl) detailsEl.open = true;
+      var dnote = document.getElementById("dayNote-"+dateStr);
+      if(dnote){ dnote.textContent = "저장되었습니다."; setTimeout(function(){ if(dnote) dnote.textContent=""; }, 2000); }
+      return;
+    }
+    var delBtn = e.target.closest(".delete-day-btn");
+    if(delBtn){
+      var ddate = delBtn.getAttribute("data-date");
+      askConfirm(ddate+" 기록을 삭제할까요?", function(){
+        delete d.logs[ddate];
+        saveState(); renderProgram(); renderDashboard();
+        var detailsEl2 = document.getElementById("day-"+ddate);
+        if(detailsEl2) detailsEl2.open = true;
+        notify("기록을 삭제했습니다.");
+      });
+    }
+  });
+
+  // ---------- Self-regulation flags ----------
+  // 강의자료: 자가조절은 "힘들면 하지 않는다"가 아니라 정해진 기준에 따라 자극의 크기·형태·시점을 조정하는 것.
+  // 조정 근거 지표(Session-RPE, 수면·주관적 회복, 안정시 심박, 통증·stiffness, 24시간 반응)를 쓴다.
+  // 아래 임계값(안정시 HR +5bpm, 수면 -1.5h, 피로 8 이상 등)은 강의자료의 수치가 아닌 앱 기본 기준이다.
+  function computeFlags(dateStr){
+    var d = getActiveData();
+    var allDates = Object.keys(d.logs).filter(function(dt){ return dt<=dateStr; }).sort();
+    var dates = allDates.filter(function(dt){ return dt<dateStr; });
+    var recent = dates.slice(-7).map(function(dt){ return d.logs[dt]; }).filter(function(l){ return l.rhr!=null || l.sleep!=null; });
+    var today = d.logs[dateStr];
+    if(!today) return null;
+    var flags=[];
+    var rhrVals = recent.filter(function(l){return l.rhr!=null;}).map(function(l){return l.rhr;});
+    var sleepVals = recent.filter(function(l){return l.sleep!=null;}).map(function(l){return l.sleep;});
+    var hasBaseline = rhrVals.length>=3 || sleepVals.length>=3;
+    if(rhrVals.length>=3 && today.rhr!=null){
+      var baseRHR = rhrVals.reduce(function(a,b){return a+b;},0)/rhrVals.length;
+      if(today.rhr-baseRHR>=5) flags.push("안정시 심박수가 최근 평균보다 "+Math.round(today.rhr-baseRHR)+"bpm 높습니다.");
+    }
+    if(sleepVals.length>=3 && today.sleep!=null){
+      var baseSleep = sleepVals.reduce(function(a,b){return a+b;},0)/sleepVals.length;
+      if(baseSleep-today.sleep>=1.5) flags.push("수면 시간이 최근 평균보다 "+(baseSleep-today.sleep).toFixed(1)+"시간 부족합니다.");
+    }
+    if(today.fatigue!=null && today.fatigue>=8) flags.push("주관적 피로도가 매우 높습니다("+today.fatigue+"/10).");
+    if(today.painrun) flags.push("달리는 동안 통증이 늘었습니다. 그 세션의 거리·강도를 줄이거나 중단하고, 다음 날 기저선으로 회복되는지 확인하세요.");
+    if(today.soreness) flags.push("평소보다 심한 근육통·국소 통증이 보고되었습니다.");
+    if(today.stiff) flags.push("아침에 뻣뻣함이나 걸음 불편이 있습니다. 하루이틀 안에 풀리는지 확인하세요.");
+    // 러닝 관련 부상(RRI) 기준: 예정된 러닝이 7일 또는 3회 이상 제한되면 전문가 평가 대상
+    var last3 = allDates.slice(-3).map(function(dt){ return d.logs[dt]; });
+    if(last3.length===3 && last3.every(function(l){ return l.soreness || l.painrun; })){
+      flags.push("통증 보고가 3회 연속입니다. 러닝 제한이 7일 또는 3회 이상 이어지면 의료·재활 전문가 평가를 권장합니다.");
+    }
+    // 회복·에너지 가용성: 의욕 저하 + 피로가 며칠째 이어지는 경우 (진단이 아니라 점검 신호)
+    if(last3.length===3 && last3.every(function(l){ return l.motiv!=null && l.fatigue!=null; })){
+      var mAvg = last3.reduce(function(a,l){return a+l.motiv;},0)/3, fAvg = last3.reduce(function(a,l){return a+l.fatigue;},0)/3;
+      if(mAvg<=4 && fAvg>=7) flags.push("훈련 의욕이 낮고 피로가 며칠째 이어집니다. 수면, 먹는 양(훈련량에 비해 부족하지 않은지), 스트레스를 점검하세요. 계속되면 스포츠의학 의사나 스포츠영양사와 상의하세요.");
+    }
+    var acwr = computeACWR(toDateStr(addDays(parseDate(dateStr),1)));
+    if(acwr.value!=null && acwr.value>1.5) flags.push("최근 7일 부하가 28일 평균보다 크게 늘었습니다(ACWR "+acwr.value.toFixed(2)+"). 회복·통증 신호와 함께 확인하세요.");
+    return { flags:flags, hasBaseline: hasBaseline };
+  }
+  function flagBoxHtml(result){
+    if(!result) return '<div class="flag-box ok"><span class="title">기록을 저장하면 제안이 표시됩니다.</span></div>';
+    if(result.flags.length>0){
+      var lvl = result.flags.length>=2 ? "alert" : "warn";
+      return '<div class="flag-box '+lvl+'"><span class="title">오늘은 훈련을 조정하세요.</span><ul>'+result.flags.map(function(f){return '<li>'+f+'</li>';}).join("")+'</ul>무조건 쉬기보다 <b>거리·횟수 줄이기 → 강도 낮추기(이지로) → 하루 미루기</b> 중 하나를 고르세요. 통증 신호가 있으면 그것을 먼저 따릅니다.</div>';
+    }
+    if(!result.hasBaseline) return '<div class="flag-box ok"><span class="title">데이터 누적 중입니다.</span>최소 3일 이상 기록이 쌓이면 평소 대비 변화를 비교해 드립니다.</div>';
+    return '<div class="flag-box ok"><span class="title">기록된 신호는 정상 범위입니다.</span>계획대로 진행하세요. 훈련을 끝낸 것과 몸이 소화한 것은 다르니 다음 날 반응도 확인하세요.</div>';
+  }
+
+  // ---------- ACWR ----------
+  // ACWR(급성:만성 부하비)은 강의자료의 7일·28일 부하 비교 개념을 비율로 계산한 참고 지표다.
+  // 강의자료는 부상(RRI)을 단일 요인이 아닌 부하×조직 수용능력×회복×과거 부상×에너지 가용성 등의 상호작용으로 보며,
+  // 개인의 부상 확률을 직접 계산하는 공식은 없다고 설명한다. 그래서 "위험 예측"이 아니라 "부하 변화 확인"으로만 쓴다.
+  function computeACWR(asOfDateStr){
+    var d = getActiveData();
+    var asOf = parseDate(asOfDateStr);
+    var loggedDates = Object.keys(d.logs).sort();
+    var first = loggedDates.length ? parseDate(loggedDates[0]) : null;
+    var span = first ? Math.min(28, Math.max(dayDiff(first, asOf), 0)) : 0; // 기록이 시작된 이후의 일수(최대 28)
+    var daily=[];
+    for(var i=27;i>=0;i--){
+      var dt = toDateStr(addDays(asOf,-i-1));
+      var l = d.logs[dt];
+      daily.push(l && l.load ? l.load : 0);
+    }
+    var last7 = daily.slice(-7);
+    var acute = last7.reduce(function(a,b){return a+b;},0)/7;
+    var denom = Math.max(span, 1);
+    var chronic = daily.slice(28-Math.min(28,denom)).reduce(function(a,b){return a+b;},0)/Math.min(28,denom);
+    var value = (span>=14 && chronic>0) ? acute/chronic : null; // 기록이 14일 이상 쌓여야 비교
+    return { acute:acute, chronic:chronic, value:value, daily:daily, span:span };
+  }
+  function acwrStatus(v, span){
+    if(v==null) return {label:"데이터 누적 중 (기록 14일 이상 필요)", cls:"ok"};
+    if(v<0.8) return {label:"최근 부하가 평소보다 감소", cls:"warn"};
+    if(v<=1.3) return {label:"최근 부하가 평소 범위", cls:"ok"};
+    if(v<=1.5) return {label:"부하 증가 — 회복 신호 확인", cls:"warn"};
+    return {label:"부하 급증 — 회복·통증 신호 우선 확인", cls:"alert"};
+  }
+
+  // ---------- Dashboard ----------
+  function makeSparkline(svgEl, values, color){
+    svgEl.innerHTML="";
+    if(values.length<2){ svgEl.setAttribute("viewBox","0 0 100 30"); return; }
+    var w=100,h=30,pad=3;
+    var min=Math.min.apply(null,values), max=Math.max.apply(null,values);
+    if(min===max){ min-=1; max+=1; }
+    var pts = values.map(function(v,i){
+      var x=pad+(i/(values.length-1))*(w-2*pad);
+      var y=h-pad-((v-min)/(max-min))*(h-2*pad);
+      return x.toFixed(1)+","+y.toFixed(1);
+    }).join(" ");
+    svgEl.setAttribute("viewBox","0 0 "+w+" "+h);
+    svgEl.setAttribute("preserveAspectRatio","none");
+    var poly=document.createElementNS("http://www.w3.org/2000/svg","polyline");
+    poly.setAttribute("points",pts); poly.setAttribute("fill","none"); poly.setAttribute("stroke",color);
+    poly.setAttribute("stroke-width","2"); poly.setAttribute("stroke-linecap","round"); poly.setAttribute("stroke-linejoin","round");
+    svgEl.appendChild(poly);
+  }
+
+  function renderDashboard(){
+    var d = getActiveData();
+    var s = d ? d.settings : null;
+    if(!s){ document.getElementById("dashEmpty").style.display="block"; document.getElementById("dashContent").style.display="none"; return; }
+    document.getElementById("dashEmpty").style.display="none";
+    document.getElementById("dashContent").style.display="block";
+
+    var built=buildSchedule(s);
+    var today=new Date(), todayStr=toDateStr(today);
+    var idx=clamp(Math.floor((today-built.start)/(7*24*3600*1000)), 0, built.schedule.length-1);
+    var wk=built.schedule[idx];
+    document.getElementById("dashWeekTitle").textContent = "이번 주 ("+(idx+1)+"주차)";
+    document.getElementById("dashBlock").textContent = BLOCK_LABEL[wk.block];
+    document.getElementById("dashWeekNo").textContent = (idx+1)+" / "+built.schedule.length;
+    var daySessions = buildWeekDays(idx, wk, s, built);
+    var actualTotal = daySessions.reduce(function(sum,dd){ return sum+(dd.active?dd.km:0); },0);
+    document.getElementById("dashVolume").textContent = Math.round(actualTotal);
+    var todaysIdx = mondayIndex(today);
+    var todaysSession = daySessions[todaysIdx];
+    var sessEl = document.getElementById("dashSession");
+    sessEl.innerHTML = "";
+    var sessB = document.createElement("b"); sessB.textContent = "오늘 할 일 ";
+    sessEl.appendChild(sessB);
+    sessEl.appendChild(document.createTextNode(todaysSession.active ? todaysSession.session+" ("+Math.round(todaysSession.km*10)/10+"km"+(todaysSession.min?" · "+fmtDur(todaysSession.min):"")+")" : "휴식일입니다."));
+
+    var lastDate = Object.keys(d.logs).sort().reverse()[0];
+    var result = lastDate ? computeFlags(lastDate) : null;
+    document.getElementById("dashFlag").innerHTML = result ? flagBoxHtml(result) : '<div class="flag-box ok"><span class="title">기록 없음</span>프로그램 탭에서 날짜를 눌러 컨디션을 입력해 주세요.</div>';
+
+    var acwr = computeACWR(toDateStr(addDays(today,1)));
+    document.getElementById("acuteLoad").textContent = Math.round(acwr.acute);
+    document.getElementById("chronicLoad").textContent = Math.round(acwr.chronic);
+    document.getElementById("acwrVal").textContent = acwr.value!=null ? acwr.value.toFixed(2) : "-";
+    var st = acwrStatus(acwr.value, acwr.span);
+    document.getElementById("acwrNote").innerHTML = '<span class="badge '+st.cls+'">'+st.label+'</span>' +
+      '<p class="note-inline">부하가 얼마나 빨리 변했는지 보는 참고 지표이고, 부상을 예측하지는 않습니다. 통증·회복 신호를 우선하세요. 기록하지 않은 날은 부하 0으로 계산됩니다.</p>';
+    document.getElementById("acwrRefTable").innerHTML = buildAcwrRefTable(acwr.value);
+    var maxLoad = Math.max.apply(null, acwr.daily.concat([1]));
+    document.getElementById("loadBars").innerHTML = acwr.daily.map(function(v,i){
+      var isAcute = i>=21;
+      return '<div class="bar'+(isAcute?' acute':'')+'" style="height:'+Math.max(2, (v/maxLoad)*48)+'px" title="'+Math.round(v)+'"></div>';
+    }).join("");
+
+    var dates=[]; for(var i=13;i>=0;i--){ dates.push(toDateStr(addDays(today,-i))); }
+    var sleepVals = dates.map(function(dt){ return d.logs[dt]&&d.logs[dt].sleep!=null?d.logs[dt].sleep:null; }).filter(function(v){return v!==null;});
+    var fatigueVals = dates.map(function(dt){ return d.logs[dt]&&d.logs[dt].fatigue!=null?d.logs[dt].fatigue:null; }).filter(function(v){return v!==null;});
+    makeSparkline(document.getElementById("sparkSleep"), sleepVals, "var(--amber)");
+    makeSparkline(document.getElementById("sparkFatigue"), fatigueVals, "var(--red)");
+
+    renderHistoryTable(d);
+  }
+
+  function renderHistoryTable(d){
+    var allDates = Object.keys(d.logs).sort().reverse();
+    document.getElementById("histTotalDays").textContent = allDates.length;
+    document.getElementById("histRunDays").textContent = allDates.filter(function(dt){ return d.logs[dt].ran; }).length;
+    var tbl = document.getElementById("historyTable");
+    if(allDates.length===0){
+      tbl.innerHTML = '<tbody><tr><td style="padding:16px 6px; color:var(--ink-soft);">아직 저장된 기록이 없습니다. 프로그램 탭에서 날짜를 눌러 기록을 저장해 보세요.</td></tr></tbody>';
+      return;
+    }
+    var html = '<thead><tr><th>날짜</th><th>수면</th><th>피로</th><th>의욕</th><th>통증·반응</th><th>러닝</th><th class="num">거리</th><th class="num">RPE</th><th class="num">부하</th><th class="num">HR변화</th></tr></thead><tbody>';
+    allDates.forEach(function(dt){
+      var l = d.logs[dt];
+      var pain = [l.soreness?'근육통':'', l.painrun?'운동중':'', l.stiff?'뻣뻣함':''].filter(Boolean).join('·') || '-';
+      var drift = (l.hr1 && l.hr2) ? (((l.hr2-l.hr1)/l.hr1*100)>=0?'+':'')+((l.hr2-l.hr1)/l.hr1*100).toFixed(1)+'%' : '-';
+      html += '<tr>' +
+        '<td class="mono">'+dt+'</td>' +
+        '<td class="num">'+(l.sleep!=null?l.sleep+'h':'-')+'</td>' +
+        '<td class="num">'+(l.fatigue!=null?l.fatigue+'/10':'-')+'</td>' +
+        '<td class="num">'+(l.motiv!=null?l.motiv+'/10':'-')+'</td>' +
+        '<td>'+pain+'</td>' +
+        '<td>'+(l.ran?'✓':'-')+'</td>' +
+        '<td class="num">'+(l.distance!=null?l.distance+'km':'-')+'</td>' +
+        '<td class="num">'+(l.rpe!=null?l.rpe:'-')+'</td>' +
+        '<td class="num">'+(l.load?Math.round(l.load):'-')+'</td>' +
+        '<td class="num">'+drift+'</td>' +
+        '</tr>';
+    });
+    html += '</tbody>';
+    tbl.innerHTML = html;
+  }
+
+  // ---------- Tabs ----------
+  function switchTab(name){
+    document.querySelectorAll(".tabpanel").forEach(function(p){ p.style.display="none"; });
+    document.getElementById("tab-"+name).style.display="block";
+    document.querySelectorAll("#tabnav button").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-tab")===name); });
+    if(name==="dash") renderDashboard();
+    if(name==="setup") renderSetupBody();
+    if(name==="program"){
+      var cw = document.getElementById("currentWeek");
+      if(cw && cw.previousElementSibling) cw.scrollIntoView({block:"start"});
+      else window.scrollTo(0,0);
+    }
+  }
+  document.querySelectorAll("#tabnav button").forEach(function(b){ b.addEventListener("click", function(){ switchTab(b.getAttribute("data-tab")); }); });
+
+  function renderAll(){
+    renderProfileList();
+    renderSetupBody();
+    renderProgram();
+    renderDashboard();
+  }
+  renderAll();
+})();
+</script>
+</body>
+</html>
