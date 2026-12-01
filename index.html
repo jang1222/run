@@ -644,8 +644,17 @@
       <div class="field"><label for="authEmail">이메일</label><input type="email" id="authEmail" autocomplete="email" required></div>
       <div class="field"><label for="authPw">비밀번호 (6자 이상)</label><input type="password" id="authPw" autocomplete="current-password" minlength="6" required></div>
       <label class="checkline" id="consentLine" hidden><input type="checkbox" id="authConsent"> 프로필과 훈련·건강 기록(심박, 통증, 부상 이력 등)이 서버에 저장되고, 회원 관리를 위해 관리자가 열람하는 데 동의합니다.</label>
+      <p class="hint" id="signupNote" hidden style="margin:0 0 12px;">가입하면 관리자가 확인하고 승인한 뒤부터 이용할 수 있습니다.</p>
       <button class="btn" type="submit" id="authSubmit">로그인</button>
     </form>
+    <div id="pendingView" hidden>
+      <h2 id="pendingTitle">관리자 승인을 기다리고 있습니다</h2>
+      <p class="hint" id="pendingText"></p>
+      <div class="formrow-btns">
+        <button class="btn" type="button" id="pendingCheck">승인 확인</button>
+        <button class="btn secondary" type="button" id="pendingLogout">로그아웃</button>
+      </div>
+    </div>
     <button class="linkbtn" type="button" id="authToggle">처음이신가요? 회원가입</button>
     <p class="auth-msg" id="authMsg" role="status" aria-live="polite"></p>
   </div>
@@ -704,6 +713,7 @@
     document.getElementById("authSubmit").textContent = m==="login" ? "로그인" : "가입하기";
     document.getElementById("authToggle").textContent = m==="login" ? "처음이신가요? 회원가입" : "이미 계정이 있나요? 로그인";
     document.getElementById("consentLine").hidden = m==="login";
+    document.getElementById("signupNote").hidden = m==="login";
     document.getElementById("authPw").setAttribute("autocomplete", m==="login" ? "current-password" : "new-password");
     setMsg("");
   }
@@ -727,16 +737,47 @@
   });
   document.getElementById("logoutBtn").addEventListener("click", function(){ flush().then(function(){ return client.auth.signOut(); }); });
 
-  function setUser(u){
-    var prevId = Cloud.user ? Cloud.user.id : null, newId = u ? u.id : null;
-    if(started && prevId===newId) return;
-    started = true; Cloud.user = u;
-    gate.hidden = !!u;
-    form.hidden = false; document.getElementById("authToggle").hidden = false;
-    var lb = document.getElementById("logoutBtn"); lb.hidden = !u; lb.title = u ? (u.email || "") : "";
-    if(u){ setMsg(""); setSync("✓ 저장됨"); inHandlers.forEach(function(f){ f(u); }); }
-    else { setSync(""); setMsg(""); if(prevId) outHandlers.forEach(function(f){ f(); }); }
+  // 로그인한 계정(current)과 승인되어 앱에 들어온 계정(admitted)을 구분한다.
+  var current = null, admitted = null;
+  function el(id){ return document.getElementById(id); }
+  function showLogin(){
+    gate.hidden = false; form.hidden = false; el("authToggle").hidden = false; el("authTitle").hidden = false; el("pendingView").hidden = true;
   }
+  function showPending(status, email){
+    gate.hidden = false; form.hidden = true; el("authToggle").hidden = true; el("authTitle").hidden = true; el("pendingView").hidden = false;
+    var rejected = status==="rejected";
+    el("pendingTitle").textContent = rejected ? "가입이 승인되지 않았습니다" : "관리자 승인을 기다리고 있습니다";
+    el("pendingText").textContent = rejected
+      ? email+" 계정은 이용이 허용되지 않았습니다. 관리자에게 문의하세요."
+      : email+" 계정으로 가입되었습니다. 관리자가 승인하면 바로 이용할 수 있습니다. 승인 소식을 들으면 '승인 확인'을 누르세요.";
+  }
+  function checkAccess(u){
+    gate.hidden = false; form.hidden = true; el("authToggle").hidden = true; el("pendingView").hidden = true;
+    setMsg("승인 상태를 확인하는 중…");
+    client.rpc("my_status").then(function(r){
+      if(current !== u) return;
+      if(r.error){ showPending("pending", u.email || ""); setMsg("승인 상태를 확인하지 못했습니다. 잠시 뒤 다시 확인하세요.", true); return; }
+      if(r.data !== "approved"){ setMsg(""); showPending(r.data, u.email || ""); return; }
+      setMsg(""); gate.hidden = true; el("authTitle").hidden = false; el("pendingView").hidden = true;
+      if(admitted === u.id) return;
+      admitted = u.id; Cloud.user = u;
+      var lb = el("logoutBtn"); lb.hidden = false; lb.title = u.email || "";
+      setSync("✓ 저장됨");
+      inHandlers.forEach(function(f){ f(u); });
+    }).catch(function(err){ if(current===u){ showPending("pending", u.email || ""); setMsg(korean(err), true); } });
+  }
+  function setUser(u){
+    var prevId = current ? current.id : null, newId = u ? u.id : null;
+    if(started && prevId===newId) return;
+    started = true; current = u;
+    if(u){ checkAccess(u); return; }
+    var wasAdmitted = !!admitted;
+    admitted = null; Cloud.user = null;
+    el("logoutBtn").hidden = true; setSync(""); setMsg(""); showLogin();
+    if(wasAdmitted) outHandlers.forEach(function(f){ f(); });
+  }
+  el("pendingCheck").addEventListener("click", function(){ if(current) checkAccess(current); });
+  el("pendingLogout").addEventListener("click", function(){ client.auth.signOut(); });
   Cloud.onSignedIn = function(f){ inHandlers.push(f); };
   Cloud.onSignedOut = function(f){ outHandlers.push(f); };
   Cloud.start = function(){

@@ -78,6 +78,11 @@
   .tile .v { font-family:var(--font-mono); font-size:var(--fs-xl); font-weight:600; line-height:1.2; }
   .tile .l { font-size:var(--fs-xs); color:var(--ink-soft); margin-top:4px; }
   .tile.warn .v { color:var(--red); }
+  .tile.pend .v { color:var(--amber); }
+  .actions { display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
+  .btn.small { min-height:34px; padding:5px 12px; font-size:var(--fs-xs); }
+  .btn.danger { background:var(--red-soft); color:var(--red); }
+  #pendingPanel { border-color:var(--amber); }
   /* 표 */
   .table-wrap { overflow-x:auto; }
   table { width:100%; border-collapse:collapse; font-size:var(--fs-sm); }
@@ -146,11 +151,20 @@
   </div>
 
   <div id="dashboard" hidden>
+    <p class="msg err" id="actionMsg" hidden role="alert"></p>
     <div class="tiles">
-      <div class="tile"><div class="v" id="tMembers">-</div><div class="l">가입 회원</div></div>
-      <div class="tile"><div class="v" id="tProfiles">-</div><div class="l">프로필</div></div>
+      <div class="tile"><div class="v" id="tMembers">-</div><div class="l">승인된 회원</div></div>
+      <div class="tile pend"><div class="v" id="tPending">-</div><div class="l">승인 대기</div></div>
       <div class="tile"><div class="v" id="tActive">-</div><div class="l">최근 7일 기록한 회원</div></div>
       <div class="tile warn"><div class="v" id="tPain">-</div><div class="l">최근 7일 통증 보고 회원</div></div>
+    </div>
+
+    <div class="panel" id="pendingPanel" hidden>
+      <h2>승인 대기 <span class="chip warn" id="pendingCount"></span></h2>
+      <p class="hint">가입한 사람이 실제 회원인지 확인한 뒤 승인하세요. 승인 전에는 앱을 쓸 수 없고 기록도 저장되지 않습니다.</p>
+      <div class="table-wrap">
+        <table id="pendingTable"><thead><tr><th>이메일</th><th>가입 시각</th><th class="num">처리</th></tr></thead><tbody></tbody></table>
+      </div>
     </div>
 
     <div class="panel">
@@ -160,6 +174,8 @@
         <input type="search" id="search" placeholder="이메일 또는 프로필 이름 검색" aria-label="회원 검색">
         <select id="filter" aria-label="회원 필터">
           <option value="all">전체</option>
+          <option value="pendingonly">승인 대기</option>
+          <option value="rejected">거절됨</option>
           <option value="pain">최근 7일 통증 보고</option>
           <option value="inactive">14일 이상 기록 없음</option>
           <option value="noplan">프로그램 없음</option>
@@ -167,7 +183,7 @@
       </div>
       <div class="table-wrap">
         <table id="memberTable">
-          <thead><tr><th>회원(이메일)</th><th>프로필</th><th>목표</th><th>레벨</th><th class="num">기록일</th><th>마지막 기록</th><th>최근 상태</th><th>마지막 저장</th></tr></thead>
+          <thead><tr><th>회원(이메일)</th><th>프로필</th><th>목표</th><th>레벨</th><th class="num">기록일</th><th>마지막 기록</th><th>상태</th><th>마지막 저장</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -224,11 +240,14 @@
       email: row.email || "(이메일 없음)", names: ids.map(function(id){ return profiles[id].name || "이름 없음"; }),
       profileCount: ids.length, goals: goals, levels: levels, hasPlan: hasPlan,
       logDays: Object.keys(uniqueDays).length, last: last, painRecent: painRecent,
-      activeRecent: !!(last && last >= since), inactive: !last || last < daysAgo(14), updated: row.updated_at
+      activeRecent: !!(last && last >= since), inactive: !last || last < daysAgo(14), updated: row.updated_at,
+      status: row.status || "approved", created: row.created_at
     };
   }
 
   function statusChip(s){
+    if(s.status==="pending") return '<span class="chip warn">승인 대기</span>';
+    if(s.status==="rejected") return '<span class="chip mute">거절됨</span>';
     if(s.painRecent) return '<span class="chip alert">통증 보고</span>';
     if(!s.hasPlan) return '<span class="chip mute">프로그램 없음</span>';
     if(s.inactive) return '<span class="chip warn">14일+ 미기록</span>';
@@ -241,6 +260,8 @@
     var list = rows.filter(function(r){
       var s = r._s;
       if(q && s.email.toLowerCase().indexOf(q)<0 && !s.names.some(function(n){ return n.toLowerCase().indexOf(q)>=0; })) return false;
+      if(f==="pendingonly") return s.status==="pending";
+      if(f==="rejected") return s.status==="rejected";
       if(f==="pain") return s.painRecent;
       if(f==="inactive") return s.inactive;
       if(f==="noplan") return !s.hasPlan;
@@ -262,9 +283,13 @@
   }
 
   function renderTiles(){
-    var profiles = 0, active = 0, pain = 0;
-    rows.forEach(function(r){ profiles += r._s.profileCount; if(r._s.activeRecent) active++; if(r._s.painRecent) pain++; });
-    $("tMembers").textContent = rows.length; $("tProfiles").textContent = profiles;
+    var approved = 0, pending = 0, active = 0, pain = 0;
+    rows.forEach(function(r){
+      if(r._s.status==="approved") approved++;
+      if(r._s.status==="pending") pending++;
+      if(r._s.activeRecent) active++; if(r._s.painRecent) pain++;
+    });
+    $("tMembers").textContent = approved; $("tPending").textContent = pending;
     $("tActive").textContent = active; $("tPain").textContent = pain;
   }
 
@@ -273,7 +298,11 @@
     $("detailEmpty").hidden = !!r;
     if(!r){ $("detail").innerHTML = ""; return; }
     var d = r.data || {}, profiles = d.profiles || {}, data = d.data || {};
-    var html = '<div class="detail-head"><div><h2>'+esc(r.email || "(이메일 없음)")+'</h2><div class="meta">마지막 저장 '+esc(fmtStamp(r.updated_at))+' · 회원 ID <span class="mono">'+esc(r.user_id)+'</span></div></div></div>';
+    var st0 = r._s.status, acts = "";
+    if(st0!=="approved") acts += '<button class="btn small" type="button" data-act="approved" data-id="'+esc(r.user_id)+'">승인</button>';
+    if(st0==="pending") acts += '<button class="btn small danger" type="button" data-act="rejected" data-id="'+esc(r.user_id)+'">거절</button>';
+    if(st0==="approved") acts += '<button class="btn small danger" type="button" data-act="rejected" data-id="'+esc(r.user_id)+'">승인 취소</button>';
+    var html = '<div class="detail-head"><div><h2>'+esc(r.email || "(이메일 없음)")+' '+statusChip(r._s)+'</h2><div class="meta">가입 '+esc(fmtStamp(r.created_at))+' · 마지막 저장 '+esc(fmtStamp(r.updated_at))+' · 회원 ID <span class="mono">'+esc(r.user_id)+'</span></div></div><div class="actions">'+acts+'</div></div>';
     var ids = Object.keys(profiles);
     if(!ids.length) html += '<div class="empty">아직 만든 프로필이 없습니다.</div>';
     ids.forEach(function(id){
@@ -313,14 +342,52 @@
     });
     $("detail").innerHTML = html;
   }
+  function renderPending(){
+    var list = rows.filter(function(r){ return r._s.status==="pending"; });
+    $("pendingPanel").hidden = !list.length;
+    $("pendingCount").textContent = list.length + "명";
+    $("pendingTable").tBodies[0].innerHTML = list.map(function(r){
+      return '<tr><td>'+esc(r._s.email)+'</td><td class="nowrap mono">'+esc(fmtStamp(r.created_at))+'</td>' +
+        '<td><div class="actions"><button class="btn small" type="button" data-act="approved" data-id="'+esc(r.user_id)+'">승인</button>' +
+        '<button class="btn small danger" type="button" data-act="rejected" data-id="'+esc(r.user_id)+'">거절</button></div></td></tr>';
+    }).join("");
+  }
+  function setStatus(id, status, btn){
+    if(btn) btn.disabled = true;
+    client.rpc("set_member_status", { target:id, new_status:status }).then(function(r){
+      if(r.error){ if(btn) btn.disabled = false; alertBox("상태를 바꾸지 못했습니다: "+r.error.message); return; }
+      load();
+    });
+  }
+  function alertBox(t){ var m = $("actionMsg"); m.textContent = t; m.hidden = false; setTimeout(function(){ m.hidden = true; }, 5000); }
+  document.addEventListener("click", function(e){
+    var b = e.target.closest("button[data-act]");
+    if(!b) return;
+    e.stopPropagation();
+    setStatus(b.getAttribute("data-id"), b.getAttribute("data-act"), b);
+  });
   function kv(k, v){ return '<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>'; }
 
   function load(){
     $("memberTable").tBodies[0].innerHTML = '<tr><td colspan="8" class="empty">불러오는 중…</td></tr>';
-    return client.from("app_state").select("user_id,email,data,updated_at").order("updated_at", { ascending:false }).then(function(r){
-      if(r.error) throw r.error;
-      rows = (r.data || []).map(function(x){ x._s = summarize(x); return x; });
-      renderTiles(); renderTable(); renderDetail();
+    return Promise.all([
+      client.from("members").select("user_id,email,status,created_at").order("created_at", { ascending:false }),
+      client.from("app_state").select("user_id,email,data,updated_at")
+    ]).then(function(res){
+      if(res[0].error) throw res[0].error;
+      if(res[1].error) throw res[1].error;
+      var states = {}, seen = {};
+      (res[1].data || []).forEach(function(x){ states[x.user_id] = x; });
+      rows = (res[0].data || []).map(function(m){
+        seen[m.user_id] = 1;
+        var stt = states[m.user_id] || {};
+        return { user_id:m.user_id, email:m.email || stt.email, status:m.status, created_at:m.created_at, data:stt.data || {}, updated_at:stt.updated_at || null };
+      });
+      Object.keys(states).forEach(function(id){
+        if(!seen[id]){ var stt = states[id]; rows.push({ user_id:id, email:stt.email, status:"approved", created_at:null, data:stt.data || {}, updated_at:stt.updated_at }); }
+      });
+      rows.forEach(function(x){ x._s = summarize(x); });
+      renderTiles(); renderPending(); renderTable(); renderDetail();
     }).catch(function(e){
       $("memberTable").tBodies[0].innerHTML = '<tr><td colspan="8" class="empty">회원 목록을 불러오지 못했습니다: '+esc(e.message||e)+'</td></tr>';
     });
