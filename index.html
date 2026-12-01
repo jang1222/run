@@ -1238,12 +1238,23 @@
     var race = racePaceFor(s, macro).sec;
     var thr = s.pace10k*1.02;
     var easy = easySecFor(s, macro);
+    // 롱런·테이퍼 롱런은 대부분 이지로 달리고 일부 구간만 빠르게 달린다 → 기본 페이스는 이지, 빠른 구간은 따로 표시
+    if(isMixedEasy(label)) return easy;
     if(label.indexOf("레이스페이스")>=0 || label.indexOf("목표페이스")>=0 || label.indexOf("짧고 날카로운")>=0 || label.indexOf("MP")>=0 || label.indexOf("🏁")>=0) return race;
     if(label.indexOf("VO2max")>=0) return s.pace10k*0.95;
     if(label.indexOf("반복주")>=0) return s.pace10k*0.90;
     if(label.toLowerCase().indexOf("threshold")>=0) return thr;
     if(label.indexOf("Tempo")>=0) return (thr+race)/2;
     if(label.indexOf("이지")>=0 || label.indexOf("미들")>=0 || label.indexOf("롱런")>=0 || label.indexOf("조깅")>=0) return easy;
+    return null;
+  }
+  function isMixedEasy(label){ return label.indexOf("롱런")===0 || label.indexOf("짧은 이지 +")===0; }
+  // 섞인 세션의 빠른 구간 페이스(없으면 null)
+  function fastPartPace(label, s, macro){
+    if(!isMixedEasy(label)) return null;
+    var race = racePaceFor(s, macro).sec, thr = s.pace10k*1.02;
+    if(label.indexOf("목표페이스")>=0 || label.indexOf("목표 속도")>=0 || label.indexOf("MP")>=0 || label.indexOf("레이스페이스")>=0) return race;
+    if(label.indexOf("템포")>=0) return (thr+race)/2;
     return null;
   }
   // 세션 라벨에 페이스·예상 시간을 붙이고, 90분 이상 롱런에는 보급 연습을 표시한다
@@ -1253,7 +1264,8 @@
       if(!d.active) return d;
       var pc = sessionPace(d.session, s, macro);
       var mins = pc ? d.km*pc/60 : null;
-      var txt = d.session + (pc ? ' · '+fmtPace(pc)+'/km' : '');
+      var fp = d.event ? null : fastPartPace(d.session, s, macro);
+      var txt = d.session + (pc ? ' · '+fmtPace(pc)+'/km' : '') + (fp ? ' ('+(d.session.indexOf("후반")>=0 ? "후반 구간" : "빠른 구간")+' '+fmtPace(fp)+'/km)' : '');
       if(!d.event && d.session.indexOf("롱런")>=0 && d.session.indexOf("보급")<0 && mins!=null && mins>=90) txt += ' · 보급 연습';
       return { active:d.active, session:txt, km:d.km, pace:pc, min:mins, event:d.event };
     });
