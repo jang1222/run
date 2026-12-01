@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>러닝 플래너 회원 관리</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* 레이아웃: 위 요약 → 회원 표 → 선택한 회원의 상세 이력. 데이터를 훑어보는 관리 화면. */
+  :root {
+    --bg: #F1F3F1; --surface: #FFFFFF; --surface-2: #E9EDEA;
+    --ink: #182225; --ink-soft: #4B5A5E; --line: #D8DEDA;
+    --accent: #0E6E68; --accent-soft: #DCEEEB; --on-accent: #FFFFFF;
+    --amber: #A86F1E; --amber-soft: #F5E7CE;
+    --red: #B5402F; --red-soft: #F6DFDA;
+    --green: #2F7A45; --green-soft: #DCEEE0;
+    --font: "IBM Plex Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --fs-xs: 12px; --fs-sm: 14px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 24px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12191A; --surface: #1B2426; --surface-2: #223030;
+      --ink: #E7EEEC; --ink-soft: #A7B6B3; --line: #2E3D3D;
+      --accent: #4FBAB1; --accent-soft: #1E3634; --on-accent: #0E1A1A;
+      --amber: #E3AA55; --amber-soft: #3A2E17;
+      --red: #E37A6B; --red-soft: #3A211E;
+      --green: #6FC084; --green-soft: #1E3323;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12191A; --surface: #1B2426; --surface-2: #223030;
+    --ink: #E7EEEC; --ink-soft: #A7B6B3; --line: #2E3D3D;
+    --accent: #4FBAB1; --accent-soft: #1E3634; --on-accent: #0E1A1A;
+    --amber: #E3AA55; --amber-soft: #3A2E17;
+    --red: #E37A6B; --red-soft: #3A211E;
+    --green: #6FC084; --green-soft: #1E3323;
+    color-scheme: dark;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; }
+  body { background:var(--bg); color:var(--ink); font-family:var(--font); font-size:var(--fs-md); line-height:1.55; word-break:keep-all; overflow-wrap:break-word; }
+  [hidden] { display:none !important; }
+  .mono, .num { font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
+  h1, h2, h3 { margin:0; font-weight:700; letter-spacing:-0.01em; text-wrap:balance; }
+  button:focus-visible, input:focus-visible, select:focus-visible, tr:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .shell { max-width:1180px; margin:0 auto; padding-block:18px 60px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+  .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  .brand { display:flex; align-items:center; gap:10px; min-width:0; }
+  .mark { width:34px; height:34px; border-radius:9px; background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .mark svg { width:20px; height:20px; }
+  .brand h1 { font-size:var(--fs-lg); line-height:1.3; }
+  .brand .sub { font-size:var(--fs-xs); color:var(--ink-soft); }
+  .tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .who { font-size:var(--fs-xs); color:var(--ink-soft); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:40px; padding:8px 14px; border-radius:8px; border:none; background:var(--accent); color:var(--on-accent); font:inherit; font-size:var(--fs-sm); font-weight:600; cursor:pointer; }
+  .btn.secondary { background:var(--surface-2); color:var(--ink); }
+  .btn.block { width:100%; min-height:46px; font-size:var(--fs-md); }
+  .btn:disabled { opacity:.6; cursor:default; }
+  input[type="email"], input[type="password"], input[type="search"], select { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; font-size:var(--fs-md); }
+  .field { margin-bottom:14px; }
+  .field label { display:block; font-size:var(--fs-sm); color:var(--ink-soft); font-weight:600; margin-bottom:5px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:14px; min-width:0; }
+  .panel h2 { font-size:var(--fs-md); margin-bottom:4px; }
+  .hint { font-size:var(--fs-sm); color:var(--ink-soft); margin:0 0 12px; }
+  .msg { font-size:var(--fs-sm); color:var(--ink-soft); min-height:1.4em; margin:8px 0 0; }
+  .msg.err { color:var(--red); }
+  /* 로그인 */
+  .login { max-width:400px; margin:40px auto; }
+  /* 요약 */
+  .tiles { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin-bottom:14px; }
+  .tile { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:14px; min-width:0; }
+  .tile .v { font-family:var(--font-mono); font-size:var(--fs-xl); font-weight:600; line-height:1.2; }
+  .tile .l { font-size:var(--fs-xs); color:var(--ink-soft); margin-top:4px; }
+  .tile.warn .v { color:var(--red); }
+  /* 표 */
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:var(--fs-sm); }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:var(--fs-xs); color:var(--ink-soft); font-weight:700; white-space:nowrap; position:sticky; top:0; background:var(--surface); }
+  td.num, th.num { text-align:right; font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
+  td.nowrap { white-space:nowrap; }
+  #memberTable tbody tr { cursor:pointer; }
+  #memberTable tbody tr:hover { background:var(--surface-2); }
+  #memberTable tbody tr.sel { background:var(--accent-soft); }
+  .chip { display:inline-block; padding:1px 8px; border-radius:20px; font-size:var(--fs-xs); font-weight:600; white-space:nowrap; }
+  .chip.ok { background:var(--green-soft); color:var(--green); }
+  .chip.warn { background:var(--amber-soft); color:var(--amber); }
+  .chip.alert { background:var(--red-soft); color:var(--red); }
+  .chip.mute { background:var(--surface-2); color:var(--ink-soft); }
+  .listbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .listbar input { flex:1 1 220px; width:auto; }
+  .listbar select { flex:0 0 auto; width:auto; }
+  .empty { text-align:center; color:var(--ink-soft); padding:28px 10px; font-size:var(--fs-sm); }
+  /* 상세 */
+  .detail-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .detail-head .meta { font-size:var(--fs-xs); color:var(--ink-soft); }
+  .profile-block { border-top:1px solid var(--line); padding-top:14px; margin-top:14px; }
+  .profile-block h3 { font-size:var(--fs-md); margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .kv { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:6px 16px; margin:0 0 12px; font-size:var(--fs-sm); }
+  .kv div { min-width:0; }
+  .kv dt { font-size:var(--fs-xs); color:var(--ink-soft); }
+  .kv dd { margin:0; font-weight:600; }
+  .history { max-height:420px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  .history td { white-space:nowrap; }
+  .history td.note { white-space:normal; min-width:160px; }
+  @media (max-width:760px) {
+    .tiles { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    .panel { padding:14px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 15h3l2-6 3 8 2-11 2 9h4"/></svg></div>
+      <div><h1>회원 관리</h1><div class="sub">러닝 주기화 플래너 · 관리자 전용</div></div>
+    </div>
+    <div class="tools" id="adminTools" hidden>
+      <span class="who" id="whoAmI"></span>
+      <button class="btn secondary" id="reloadBtn" type="button">새로고침</button>
+      <button class="btn secondary" id="csvBtn" type="button">CSV 내보내기</button>
+      <button class="btn secondary" id="logoutBtn" type="button">로그아웃</button>
+    </div>
+  </div>
+
+  <div class="panel" id="setupNotice" hidden>
+    <h2>서버 연결 정보가 없습니다</h2>
+    <p class="hint" style="margin:0;">저장소의 <span class="mono">config.js</span>에 Supabase 주소와 anon 키를 넣으면 관리자 화면을 쓸 수 있습니다. 자세한 순서는 README를 보세요.</p>
+  </div>
+
+  <div class="panel login" id="loginPanel" hidden>
+    <h2 style="font-size:var(--fs-lg); margin-bottom:14px;">관리자 로그인</h2>
+    <form id="loginForm" novalidate>
+      <div class="field"><label for="loginEmail">이메일</label><input type="email" id="loginEmail" autocomplete="username" required></div>
+      <div class="field"><label for="loginPw">비밀번호</label><input type="password" id="loginPw" autocomplete="current-password" required></div>
+      <button class="btn block" type="submit" id="loginBtn">로그인</button>
+    </form>
+    <p class="msg" id="loginMsg" role="status" aria-live="polite"></p>
+  </div>
+
+  <div id="dashboard" hidden>
+    <div class="tiles">
+      <div class="tile"><div class="v" id="tMembers">-</div><div class="l">가입 회원</div></div>
+      <div class="tile"><div class="v" id="tProfiles">-</div><div class="l">프로필</div></div>
+      <div class="tile"><div class="v" id="tActive">-</div><div class="l">최근 7일 기록한 회원</div></div>
+      <div class="tile warn"><div class="v" id="tPain">-</div><div class="l">최근 7일 통증 보고 회원</div></div>
+    </div>
+
+    <div class="panel">
+      <h2>회원 목록</h2>
+      <p class="hint">줄을 누르면 아래에 그 회원의 프로필, 훈련 설정, 날짜별 기록이 모두 나옵니다.</p>
+      <div class="listbar">
+        <input type="search" id="search" placeholder="이메일 또는 프로필 이름 검색" aria-label="회원 검색">
+        <select id="filter" aria-label="회원 필터">
+          <option value="all">전체</option>
+          <option value="pain">최근 7일 통증 보고</option>
+          <option value="inactive">14일 이상 기록 없음</option>
+          <option value="noplan">프로그램 없음</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="memberTable">
+          <thead><tr><th>회원(이메일)</th><th>프로필</th><th>목표</th><th>레벨</th><th class="num">기록일</th><th>마지막 기록</th><th>최근 상태</th><th>마지막 저장</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel" id="detailPanel">
+      <div class="empty" id="detailEmpty">회원을 선택하세요.</div>
+      <div id="detail"></div>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function(){
+  "use strict";
+  var cfg = window.PLANNER_CONFIG || {};
+  var $ = function(id){ return document.getElementById(id); };
+  if(!(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase)){ $("setupNotice").hidden = false; return; }
+  var client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  var rows = [], selected = null, currentUser = null;
+
+  var GOAL = { "5k":"5km", "10k":"10km", half:"하프", full:"풀", half2full:"하프 → 풀" };
+  var LEVEL = { beginner:"입문", intermediate:"중급", advanced:"숙련" };
+
+  function esc(v){ return String(v==null?"":v).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function pad2(n){ return (n<10?"0":"")+n; }
+  function today(){ var d=new Date(); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+  function daysAgo(n){ var d=new Date(); d.setDate(d.getDate()-n); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+  function fmtStamp(iso){ if(!iso) return "-"; var d=new Date(iso); return (d.getMonth()+1)+"/"+d.getDate()+" "+pad2(d.getHours())+":"+pad2(d.getMinutes()); }
+  function hms(sec){ if(!sec) return "-"; sec=Math.round(sec); var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=sec%60; return (h? h+":"+pad2(m) : m)+":"+pad2(s); }
+  function setMsg(t, err){ $("loginMsg").textContent = t||""; $("loginMsg").className = "msg"+(err?" err":""); }
+
+  // 회원 한 명(app_state 한 줄)을 표에 쓰기 좋게 요약
+  function summarize(row){
+    var d = row.data || {}, profiles = d.profiles || {}, data = d.data || {};
+    var ids = Object.keys(profiles);
+    var allDates = [], painRecent = false, goals = [], levels = [], hasPlan = false;
+    var since = daysAgo(7);
+    ids.forEach(function(id){
+      var pd = data[id] || {}, logs = pd.logs || {};
+      Object.keys(logs).forEach(function(dt){
+        allDates.push(dt);
+        var l = logs[dt] || {};
+        if(dt >= since && (l.soreness || l.painrun || l.stiff)) painRecent = true;
+      });
+      if(pd.settings){ hasPlan = true; goals.push(GOAL[pd.settings.goal] || pd.settings.goal); levels.push(LEVEL[pd.settings.level] || pd.settings.level); }
+    });
+    allDates.sort();
+    var last = allDates.length ? allDates[allDates.length-1] : null;
+    var uniqueDays = {}; allDates.forEach(function(x){ uniqueDays[x]=1; });
+    return {
+      email: row.email || "(이메일 없음)", names: ids.map(function(id){ return profiles[id].name || "이름 없음"; }),
+      profileCount: ids.length, goals: goals, levels: levels, hasPlan: hasPlan,
+      logDays: Object.keys(uniqueDays).length, last: last, painRecent: painRecent,
+      activeRecent: !!(last && last >= since), inactive: !last || last < daysAgo(14), updated: row.updated_at
+    };
+  }
+
+  function statusChip(s){
+    if(s.painRecent) return '<span class="chip alert">통증 보고</span>';
+    if(!s.hasPlan) return '<span class="chip mute">프로그램 없음</span>';
+    if(s.inactive) return '<span class="chip warn">14일+ 미기록</span>';
+    return '<span class="chip ok">정상</span>';
+  }
+
+  function renderTable(){
+    var q = $("search").value.trim().toLowerCase(), f = $("filter").value;
+    var body = $("memberTable").tBodies[0];
+    var list = rows.filter(function(r){
+      var s = r._s;
+      if(q && s.email.toLowerCase().indexOf(q)<0 && !s.names.some(function(n){ return n.toLowerCase().indexOf(q)>=0; })) return false;
+      if(f==="pain") return s.painRecent;
+      if(f==="inactive") return s.inactive;
+      if(f==="noplan") return !s.hasPlan;
+      return true;
+    });
+    if(!list.length){ body.innerHTML = '<tr><td colspan="8" class="empty">'+(rows.length ? "조건에 맞는 회원이 없습니다." : "아직 가입한 회원이 없습니다.")+'</td></tr>'; return; }
+    body.innerHTML = list.map(function(r){
+      var s = r._s;
+      return '<tr tabindex="0" data-id="'+esc(r.user_id)+'" class="'+(selected===r.user_id?'sel':'')+'">' +
+        '<td>'+esc(s.email)+'</td>' +
+        '<td>'+(s.names.length ? esc(s.names.join(", ")) : '<span style="color:var(--ink-soft)">없음</span>')+'</td>' +
+        '<td class="nowrap">'+esc(s.goals.join(", ") || "-")+'</td>' +
+        '<td class="nowrap">'+esc(s.levels.join(", ") || "-")+'</td>' +
+        '<td class="num">'+s.logDays+'</td>' +
+        '<td class="nowrap mono">'+esc(s.last || "-")+'</td>' +
+        '<td>'+statusChip(s)+'</td>' +
+        '<td class="nowrap mono">'+esc(fmtStamp(s.updated))+'</td></tr>';
+    }).join("");
+  }
+
+  function renderTiles(){
+    var profiles = 0, active = 0, pain = 0;
+    rows.forEach(function(r){ profiles += r._s.profileCount; if(r._s.activeRecent) active++; if(r._s.painRecent) pain++; });
+    $("tMembers").textContent = rows.length; $("tProfiles").textContent = profiles;
+    $("tActive").textContent = active; $("tPain").textContent = pain;
+  }
+
+  function renderDetail(){
+    var r = rows.filter(function(x){ return x.user_id===selected; })[0];
+    $("detailEmpty").hidden = !!r;
+    if(!r){ $("detail").innerHTML = ""; return; }
+    var d = r.data || {}, profiles = d.profiles || {}, data = d.data || {};
+    var html = '<div class="detail-head"><div><h2>'+esc(r.email || "(이메일 없음)")+'</h2><div class="meta">마지막 저장 '+esc(fmtStamp(r.updated_at))+' · 회원 ID <span class="mono">'+esc(r.user_id)+'</span></div></div></div>';
+    var ids = Object.keys(profiles);
+    if(!ids.length) html += '<div class="empty">아직 만든 프로필이 없습니다.</div>';
+    ids.forEach(function(id){
+      var p = profiles[id] || {}, pd = data[id] || {}, st = pd.settings, logs = pd.logs || {};
+      html += '<div class="profile-block"><h3>'+esc(p.name || "이름 없음")+(d.activeId===id?' <span class="chip ok">사용 중</span>':'')+'</h3>';
+      html += '<dl class="kv">' +
+        kv("성별", p.gender==="female" ? "여성" : (p.gender==="male" ? "남성" : "-")) +
+        kv("나이", p.age ? p.age+"세" : "-") + kv("몸무게", p.weight ? p.weight+"kg" : "-") +
+        kv("5km 기록", (p.fiveMin||0)+"분 "+(p.fiveSec||0)+"초") + kv("5km 평균 심박", p.fiveHR ? p.fiveHR+" bpm" : "-") +
+        kv("최대 거리(3개월)", p.maxRun ? p.maxRun+"km" : "-") + kv("병력", p.injury || "-") + '</dl>';
+      if(st){
+        var goalTime = { "5k":st.goal5Sec, "10k":st.goal10Sec, half:st.goalHalfSec, full:st.goalFullSec }[st.goal];
+        if(st.goal==="half2full") goalTime = null;
+        html += '<dl class="kv">' + kv("목표", GOAL[st.goal] || st.goal) + kv("레벨", (LEVEL[st.level]||st.level) + (st.levelOverride ? " (직접 선택)" : " (자동)")) +
+          kv("훈련 시작", st.startDate) + (st.halfDate ? kv("하프 대회일", st.halfDate) : "") + kv(st.goal==="half2full" ? "풀 대회일" : "대회일", st.raceDate) +
+          kv("목표 기록", st.goal==="half2full" ? "하프 "+hms(st.goalHalfSec)+" / 풀 "+hms(st.goalFullSec) : hms(goalTime)) +
+          kv("코스 메모", st.courseNote || "-") + '</dl>';
+      } else {
+        html += '<p class="hint">아직 훈련 프로그램을 만들지 않았습니다.</p>';
+      }
+      var dates = Object.keys(logs).sort().reverse();
+      if(!dates.length){ html += '<p class="hint" style="margin:0;">저장된 날짜별 기록이 없습니다.</p></div>'; return; }
+      html += '<div class="history"><table><thead><tr><th>날짜</th><th class="num">수면</th><th class="num">피로</th><th class="num">의욕</th><th class="num">안정시HR</th><th>통증·반응</th><th>러닝</th><th class="num">거리</th><th class="num">시간</th><th class="num">평균HR</th><th class="num">RPE</th><th class="num">부하</th><th class="num">후반HR변화</th><th>메모</th></tr></thead><tbody>';
+      dates.forEach(function(dt){
+        var l = logs[dt] || {};
+        var pain = [l.soreness?"근육통":"", l.painrun?"운동 중 통증":"", l.stiff?"아침 뻣뻣함":"", l.cycle?"월경주기":""].filter(Boolean).join(", ");
+        var drift = (l.hr1 && l.hr2) ? (((l.hr2-l.hr1)/l.hr1*100)>=0?"+":"")+((l.hr2-l.hr1)/l.hr1*100).toFixed(1)+"%" : "-";
+        html += '<tr><td class="mono">'+esc(dt)+'</td>' +
+          '<td class="num">'+(l.sleep!=null?esc(l.sleep)+"h":"-")+'</td><td class="num">'+(l.fatigue!=null?esc(l.fatigue):"-")+'</td><td class="num">'+(l.motiv!=null?esc(l.motiv):"-")+'</td>' +
+          '<td class="num">'+(l.rhr!=null?esc(l.rhr):"-")+'</td>' +
+          '<td>'+(pain ? '<span class="chip '+((l.painrun||l.soreness)?'alert':'warn')+'">'+esc(pain)+'</span>' : "-")+'</td>' +
+          '<td>'+(l.ran?"✓":"-")+'</td><td class="num">'+(l.distance!=null?esc(l.distance)+"km":"-")+'</td><td class="num">'+(l.duration!=null?esc(l.duration)+"분":"-")+'</td>' +
+          '<td class="num">'+(l.avgHR!=null?esc(l.avgHR):"-")+'</td><td class="num">'+(l.rpe!=null?esc(l.rpe):"-")+'</td><td class="num">'+(l.load?Math.round(l.load):"-")+'</td>' +
+          '<td class="num">'+drift+'</td><td class="note">'+esc(l.note || "")+'</td></tr>';
+      });
+      html += '</tbody></table></div></div>';
+    });
+    $("detail").innerHTML = html;
+  }
+  function kv(k, v){ return '<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>'; }
+
+  function load(){
+    $("memberTable").tBodies[0].innerHTML = '<tr><td colspan="8" class="empty">불러오는 중…</td></tr>';
+    return client.from("app_state").select("user_id,email,data,updated_at").order("updated_at", { ascending:false }).then(function(r){
+      if(r.error) throw r.error;
+      rows = (r.data || []).map(function(x){ x._s = summarize(x); return x; });
+      renderTiles(); renderTable(); renderDetail();
+    }).catch(function(e){
+      $("memberTable").tBodies[0].innerHTML = '<tr><td colspan="8" class="empty">회원 목록을 불러오지 못했습니다: '+esc(e.message||e)+'</td></tr>';
+    });
+  }
+
+  function csv(){
+    var lines = [["회원 이메일","프로필","날짜","수면(h)","피로","의욕","안정시HR","근육통","운동중통증","아침뻣뻣함","러닝","거리(km)","시간(분)","평균HR","RPE","부하","메모"]];
+    rows.forEach(function(r){
+      var d = r.data || {}, profiles = d.profiles || {}, data = d.data || {};
+      Object.keys(profiles).forEach(function(id){
+        var logs = (data[id] || {}).logs || {};
+        Object.keys(logs).sort().forEach(function(dt){
+          var l = logs[dt] || {};
+          lines.push([r.email, profiles[id].name, dt, l.sleep, l.fatigue, l.motiv, l.rhr, l.soreness?"Y":"", l.painrun?"Y":"", l.stiff?"Y":"", l.ran?"Y":"", l.distance, l.duration, l.avgHR, l.rpe, l.load?Math.round(l.load):"", l.note]);
+        });
+      });
+    });
+    var text = "﻿" + lines.map(function(row){ return row.map(function(v){ v = v==null ? "" : String(v); return /[",\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }).join(","); }).join("\n");
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type:"text/csv;charset=utf-8" }));
+    a.download = "러닝플래너_회원기록_"+today()+".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  function showFor(user){
+    currentUser = user;
+    if(!user){
+      $("dashboard").hidden = true; $("adminTools").hidden = true; $("loginPanel").hidden = false; return;
+    }
+    client.from("admins").select("user_id").eq("user_id", user.id).maybeSingle().then(function(r){
+      if(r.error || !r.data){
+        $("dashboard").hidden = true; $("adminTools").hidden = true; $("loginPanel").hidden = false;
+        setMsg("이 계정에는 관리자 권한이 없습니다. Supabase에서 관리자로 지정한 계정으로 로그인하세요.", true);
+        client.auth.signOut();
+        return;
+      }
+      $("loginPanel").hidden = true; $("dashboard").hidden = false; $("adminTools").hidden = false;
+      $("whoAmI").textContent = user.email || "";
+      load();
+    });
+  }
+
+  $("loginForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    $("loginBtn").disabled = true; setMsg("로그인하는 중…");
+    client.auth.signInWithPassword({ email:$("loginEmail").value.trim(), password:$("loginPw").value }).then(function(r){
+      $("loginBtn").disabled = false;
+      if(r.error){ setMsg(/Invalid login/i.test(r.error.message) ? "이메일 또는 비밀번호가 맞지 않습니다." : r.error.message, true); return; }
+      $("loginPw").value = "";
+    });
+  });
+  $("logoutBtn").addEventListener("click", function(){ client.auth.signOut(); });
+  $("reloadBtn").addEventListener("click", load);
+  $("csvBtn").addEventListener("click", csv);
+  $("search").addEventListener("input", renderTable);
+  $("filter").addEventListener("change", renderTable);
+  function pick(tr){ if(!tr || !tr.getAttribute("data-id")) return; selected = tr.getAttribute("data-id"); renderTable(); renderDetail(); $("detailPanel").scrollIntoView({ block:"start" }); }
+  $("memberTable").addEventListener("click", function(e){ pick(e.target.closest("tr")); });
+  $("memberTable").addEventListener("keydown", function(e){ if(e.key==="Enter") pick(e.target.closest("tr")); });
+
+  var lastId;
+  client.auth.onAuthStateChange(function(ev, session){
+    var u = session ? session.user : null, id = u ? u.id : null;
+    if(id===lastId && ev!=="INITIAL_SESSION") return;
+    lastId = id; showFor(u);
+  });
+})();
+</script>
+</body>
+</html>

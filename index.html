@@ -75,7 +75,7 @@
   .field { margin-bottom:14px; }
   .field label { display:block; font-size:var(--fs-sm); color:var(--ink-soft); margin-bottom:5px; font-weight:600; }
   .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  input[type="date"],input[type="number"],input[type="text"],select {
+  input[type="date"],input[type="number"],input[type="text"],input[type="email"],input[type="password"],select {
     width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px;
     background:var(--bg); color:var(--ink); font-size:var(--fs-md); font-family:inherit;
   }
@@ -302,6 +302,19 @@
     #dashContent > .card:nth-child(5) { grid-column:1 / -1; }
   }
   @media (prefers-reduced-motion: reduce) { * { scroll-behavior:auto !important; } }
+  /* 로그인·동기화 */
+  .topbar-right { display:flex; align-items:center; gap:6px; flex-shrink:0; min-width:0; }
+  .linkbtn { background:none; border:none; color:var(--accent); font:inherit; font-size:var(--fs-sm); font-weight:600; cursor:pointer; padding:6px 4px; }
+  .sync { font-size:var(--fs-xs); color:var(--ink-soft); white-space:nowrap; background:none; border:none; font-family:inherit; cursor:default; padding:0 4px; }
+  .sync.err { color:var(--red); cursor:pointer; }
+  .auth-gate { position:fixed; inset:0; z-index:40; background:var(--bg); overflow:auto; display:flex; align-items:flex-start; justify-content:center; padding:max(48px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+  .auth-card { width:100%; max-width:400px; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:24px 20px; }
+  .auth-card .brand { display:flex; gap:10px; align-items:center; margin-bottom:20px; }
+  .auth-card h2 { font-size:var(--fs-lg); margin:0 0 14px; }
+  .auth-card .linkbtn { margin-top:12px; padding-left:0; }
+  .auth-msg { font-size:var(--fs-sm); margin:8px 0 0; min-height:1.4em; color:var(--ink-soft); }
+  .auth-msg.err { color:var(--red); }
+  @media (max-width:600px) { .sync { display:none; } }
 </style>
 </head>
 <body>
@@ -312,7 +325,11 @@
       <div class="mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 15h3l2-6 3 8 2-11 2 9h4"/></svg></div>
       <div><h1>러닝 주기화 플래너</h1><div class="sub">5km부터 풀 마라톤까지, 블록 훈련과 컨디션 기록</div></div>
     </div>
-    <button class="profile-pill" id="profilePill">프로필 선택</button>
+    <div class="topbar-right">
+      <button type="button" class="sync" id="syncStatus" hidden></button>
+      <button class="profile-pill" id="profilePill">프로필 선택</button>
+      <button type="button" class="linkbtn" id="logoutBtn" hidden>로그아웃</button>
+    </div>
   </div>
 
   <nav class="tabs" id="tabnav">
@@ -616,6 +633,24 @@
 
 </div>
 
+<div class="auth-gate" id="authGate" hidden>
+  <div class="auth-card">
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 15h3l2-6 3 8 2-11 2 9h4"/></svg></div>
+      <div><h1>러닝 주기화 플래너</h1></div>
+    </div>
+    <h2 id="authTitle">로그인</h2>
+    <form id="authForm" novalidate>
+      <div class="field"><label for="authEmail">이메일</label><input type="email" id="authEmail" autocomplete="email" required></div>
+      <div class="field"><label for="authPw">비밀번호 (6자 이상)</label><input type="password" id="authPw" autocomplete="current-password" minlength="6" required></div>
+      <label class="checkline" id="consentLine" hidden><input type="checkbox" id="authConsent"> 프로필과 훈련·건강 기록(심박, 통증, 부상 이력 등)이 서버에 저장되고, 회원 관리를 위해 관리자가 열람하는 데 동의합니다.</label>
+      <button class="btn" type="submit" id="authSubmit">로그인</button>
+    </form>
+    <button class="linkbtn" type="button" id="authToggle">처음이신가요? 회원가입</button>
+    <p class="auth-msg" id="authMsg" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <div class="modal-backdrop" id="confirmModal" hidden>
   <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmMsg">
@@ -627,6 +662,114 @@
   </div>
 </div>
 
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// 서버 저장(Supabase). config.js 에 연결 정보가 없으면 꺼진 채로 두고, 앱은 이 브라우저에만 저장한다.
+(function(){
+  "use strict";
+  var cfg = window.PLANNER_CONFIG || {};
+  var enabled = !!(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase && window.supabase.createClient);
+  var client = null;
+  if(enabled){ try { client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); } catch(e){ enabled = false; } }
+  var Cloud = { enabled: enabled, user: null };
+  window.Cloud = Cloud;
+  if(!enabled) return;
+
+  var gate = document.getElementById("authGate");
+  var form = document.getElementById("authForm");
+  var msg = document.getElementById("authMsg");
+  var mode = "login";
+  var inHandlers = [], outHandlers = [], started = false;
+  var timer = null, pending = null, saving = false;
+
+  function setMsg(t, isErr){ msg.textContent = t || ""; msg.className = "auth-msg" + (isErr ? " err" : ""); }
+  function setSync(t, isErr){
+    var el = document.getElementById("syncStatus");
+    el.hidden = !t; el.textContent = t || ""; el.className = "sync" + (isErr ? " err" : "");
+  }
+  function korean(err){
+    var m = (err && err.message) || String(err);
+    if(/Invalid login credentials/i.test(m)) return "이메일 또는 비밀번호가 맞지 않습니다.";
+    if(/Email not confirmed/i.test(m)) return "메일 인증을 먼저 완료하세요. 가입할 때 받은 메일의 링크를 누르면 됩니다.";
+    if(/already registered/i.test(m)) return "이미 가입된 이메일입니다. 로그인하세요.";
+    if(/Password should be at least/i.test(m)) return "비밀번호는 6자 이상이어야 합니다.";
+    if(/rate limit/i.test(m)) return "요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.";
+    if(/Failed to fetch|NetworkError/i.test(m)) return "서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요.";
+    return m;
+  }
+  function setMode(m){
+    mode = m;
+    document.getElementById("authTitle").textContent = m==="login" ? "로그인" : "회원가입";
+    document.getElementById("authSubmit").textContent = m==="login" ? "로그인" : "가입하기";
+    document.getElementById("authToggle").textContent = m==="login" ? "처음이신가요? 회원가입" : "이미 계정이 있나요? 로그인";
+    document.getElementById("consentLine").hidden = m==="login";
+    document.getElementById("authPw").setAttribute("autocomplete", m==="login" ? "current-password" : "new-password");
+    setMsg("");
+  }
+  document.getElementById("authToggle").addEventListener("click", function(){ setMode(mode==="login" ? "signup" : "login"); });
+
+  form.addEventListener("submit", function(e){
+    e.preventDefault();
+    var email = document.getElementById("authEmail").value.trim();
+    var pw = document.getElementById("authPw").value;
+    var btn = document.getElementById("authSubmit");
+    if(mode==="signup" && !document.getElementById("authConsent").checked){ setMsg("기록 저장·열람 동의에 체크해 주세요.", true); return; }
+    btn.disabled = true; setMsg(mode==="login" ? "로그인하는 중…" : "가입하는 중…");
+    var req = mode==="login"
+      ? client.auth.signInWithPassword({ email: email, password: pw })
+      : client.auth.signUp({ email: email, password: pw, options: { emailRedirectTo: location.origin + location.pathname, data: { consent_at: new Date().toISOString() } } });
+    req.then(function(r){
+      btn.disabled = false;
+      if(r.error){ setMsg(korean(r.error), true); return; }
+      if(mode==="signup" && !r.data.session){ setMode("login"); setMsg("확인 메일을 보냈습니다. 메일의 링크를 누른 뒤 로그인하세요."); }
+    }).catch(function(err){ btn.disabled = false; setMsg(korean(err), true); });
+  });
+  document.getElementById("logoutBtn").addEventListener("click", function(){ flush().then(function(){ return client.auth.signOut(); }); });
+
+  function setUser(u){
+    var prevId = Cloud.user ? Cloud.user.id : null, newId = u ? u.id : null;
+    if(started && prevId===newId) return;
+    started = true; Cloud.user = u;
+    gate.hidden = !!u;
+    form.hidden = false; document.getElementById("authToggle").hidden = false;
+    var lb = document.getElementById("logoutBtn"); lb.hidden = !u; lb.title = u ? (u.email || "") : "";
+    if(u){ setMsg(""); setSync("✓ 저장됨"); inHandlers.forEach(function(f){ f(u); }); }
+    else { setSync(""); setMsg(""); if(prevId) outHandlers.forEach(function(f){ f(); }); }
+  }
+  Cloud.onSignedIn = function(f){ inHandlers.push(f); };
+  Cloud.onSignedOut = function(f){ outHandlers.push(f); };
+  Cloud.start = function(){
+    gate.hidden = false; form.hidden = true; document.getElementById("authToggle").hidden = true; setMsg("불러오는 중…");
+    client.auth.onAuthStateChange(function(ev, session){ setUser(session ? session.user : null); });
+    client.auth.getSession().then(function(r){ setUser(r.data.session ? r.data.session.user : null); })
+      .catch(function(err){ setUser(null); setMsg(korean(err), true); });
+  };
+  Cloud.load = function(){
+    return client.from("app_state").select("data").eq("user_id", Cloud.user.id).maybeSingle()
+      .then(function(r){ if(r.error) throw r.error; return r.data; });
+  };
+  function flush(){
+    if(!pending || !Cloud.user || saving) return Promise.resolve();
+    var payload = { user_id: Cloud.user.id, email: Cloud.user.email, data: pending, updated_at: new Date().toISOString() };
+    pending = null; saving = true; setSync("저장 중…");
+    return client.from("app_state").upsert(payload).then(function(r){
+      saving = false;
+      if(r.error){ pending = pending || payload.data; setSync("저장 실패 · 다시 시도", true); return; }
+      setSync("✓ 저장됨");
+      if(pending) return flush();
+    }).catch(function(){ saving = false; pending = pending || payload.data; setSync("저장 실패 · 오프라인", true); });
+  }
+  Cloud.queueSave = function(state){
+    pending = JSON.parse(JSON.stringify(state));
+    setSync("저장 중…");
+    clearTimeout(timer); timer = setTimeout(flush, 800);
+  };
+  document.getElementById("syncStatus").addEventListener("click", function(){ if(pending) flush(); });
+  document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden") flush(); });
+  window.addEventListener("online", function(){ flush(); });
+})();
+</script>
 <script>
 (function(){
   "use strict";
@@ -639,25 +782,31 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function(){ t.hidden = true; }, 3500);
   }
-  var confirmAction = null;
-  function askConfirm(msg, onYes){
+  var confirmAction = null, confirmNoAction = null;
+  function askConfirm(msg, onYes, yesLabel, danger, onNo){
     document.getElementById("confirmMsg").textContent = msg;
-    confirmAction = onYes;
+    var yb = document.getElementById("confirmYes");
+    yb.textContent = yesLabel || "삭제"; yb.className = "btn" + (danger===false ? "" : " danger");
+    confirmAction = onYes; confirmNoAction = onNo || null;
     document.getElementById("confirmModal").hidden = false;
     document.getElementById("confirmNo").focus();
   }
-  function closeConfirm(){ document.getElementById("confirmModal").hidden = true; confirmAction = null; }
+  function closeConfirm(){ document.getElementById("confirmModal").hidden = true; confirmAction = null; confirmNoAction = null; }
+  function cancelConfirm(){ var fn = confirmNoAction; closeConfirm(); if(fn) fn(); }
   document.getElementById("confirmYes").addEventListener("click", function(){ var fn = confirmAction; closeConfirm(); if(fn) fn(); });
-  document.getElementById("confirmNo").addEventListener("click", closeConfirm);
-  document.getElementById("confirmModal").addEventListener("click", function(e){ if(e.target.id==="confirmModal") closeConfirm(); });
-  document.addEventListener("keydown", function(e){ if(e.key==="Escape" && !document.getElementById("confirmModal").hidden) closeConfirm(); });
+  document.getElementById("confirmNo").addEventListener("click", cancelConfirm);
+  document.getElementById("confirmModal").addEventListener("click", function(e){ if(e.target.id==="confirmModal") cancelConfirm(); });
+  document.addEventListener("keydown", function(e){ if(e.key==="Escape" && !document.getElementById("confirmModal").hidden) cancelConfirm(); });
 
   var STORE_KEY = "runPeriodizationApp_v3";
   function loadState(){
     try { var raw = localStorage.getItem(STORE_KEY); if(raw) return JSON.parse(raw); } catch(e){}
     return { profiles:{}, activeId:null, data:{} };
   }
-  function saveState(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){} }
+  function saveState(){
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){}
+    if(window.Cloud && window.Cloud.user) window.Cloud.queueSave(state);
+  }
   var state = loadState();
   if(!state.profiles) state.profiles = {};
   if(!state.data) state.data = {};
@@ -1708,7 +1857,42 @@
     renderProgram();
     renderDashboard();
   }
+  // ---------- 서버 저장 연결 ----------
+  function emptyState(uid){ return { profiles:{}, activeId:null, data:{}, ownerUid: uid || null }; }
+  function applyState(s){
+    state = s || emptyState();
+    if(!state.profiles) state.profiles = {};
+    if(!state.data) state.data = {};
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){}
+    editingProfileId = null;
+    document.getElementById("profileFormCard").style.display = "none";
+    renderAll();
+  }
+  function bootCloud(){
+    var Cloud = window.Cloud;
+    Cloud.onSignedIn(function(user){
+      Cloud.load().then(function(row){
+        if(row && row.data && Object.keys(row.data).length){ row.data.ownerUid = user.id; applyState(row.data); return; }
+        var n = Object.keys(state.profiles).length;
+        if(n>0 && (!state.ownerUid || state.ownerUid===user.id)){
+          askConfirm("이 기기에 저장된 프로필 "+n+"개를 내 계정으로 옮길까요? 옮기면 다른 기기에서도 이어서 쓸 수 있습니다.", function(){
+            state.ownerUid = user.id; applyState(state); saveState(); notify("기록을 계정으로 옮겼습니다.");
+          }, "옮기기", false, function(){
+            try { localStorage.setItem(STORE_KEY+"_backup", JSON.stringify(state)); } catch(e){}
+            applyState(emptyState(user.id)); saveState();
+          });
+        } else { applyState(emptyState(user.id)); saveState(); }
+      }).catch(function(e){ notify("기록을 불러오지 못했습니다. 잠시 뒤 새로고침하세요."); });
+    });
+    Cloud.onSignedOut(function(){
+      try { localStorage.removeItem(STORE_KEY); } catch(e){}
+      applyState(emptyState()); switchTab("profile");
+    });
+    Cloud.start();
+  }
+
   renderAll();
+  if(window.Cloud && window.Cloud.enabled) bootCloud();
 })();
 </script>
 </body>
