@@ -243,6 +243,7 @@
     .btn { min-height:48px; }
     .btn.small { min-height:40px; padding:8px 12px; }
     .weekday-picker { gap:4px; }
+    #goalSeg button { padding:9px 2px; white-space:nowrap; }
     .weekday-picker button, .daytoggle { max-height:none; aspect-ratio:auto; height:42px; }
 
     /* 숫자 타일 */
@@ -309,7 +310,7 @@
   <div class="topbar">
     <div class="brand">
       <div class="mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 15h3l2-6 3 8 2-11 2 9h4"/></svg></div>
-      <div><h1>러닝 주기화 플래너</h1><div class="sub">하프·풀 마라톤 블록 훈련과 컨디션 기록</div></div>
+      <div><h1>러닝 주기화 플래너</h1><div class="sub">5km부터 풀 마라톤까지, 블록 훈련과 컨디션 기록</div></div>
     </div>
     <button class="profile-pill" id="profilePill">프로필 선택</button>
   </div>
@@ -386,6 +387,8 @@
         <div class="field">
           <label>목표</label>
           <div class="segmented" id="goalSeg">
+            <button data-goal="5k">5km</button>
+            <button data-goal="10k">10km</button>
             <button data-goal="half">하프</button>
             <button data-goal="full">풀</button>
             <button data-goal="half2full">하프 → 풀</button>
@@ -401,6 +404,10 @@
         <div class="field" id="goalFullField" style="display:none;">
           <label>풀 목표 기록 (선택)</label>
           <div class="row2"><input type="number" id="gf-h" placeholder="시간" min="0"><input type="number" id="gf-m" placeholder="분" min="0" max="59"></div>
+        </div>
+        <div class="field" id="goalShortField" style="display:none;">
+          <label id="goalShortLabel">목표 기록 (선택)</label>
+          <div class="row2"><input type="number" id="gs-m" placeholder="분" min="0"><input type="number" id="gs-s" placeholder="초" min="0" max="59"></div>
         </div>
         <div class="field"><label>코스·환경 메모 (선택)</label><input type="text" id="courseNote" placeholder="예: 후반 오르막, 11월 아침 5~10℃, 급수대 5km 간격"></div>
         <p class="note-inline" style="margin-top:0;">목표 기록을 넣으면 대회 페이스 훈련과 롱런 후반 구간이 그 페이스로 맞춰집니다. 비워두면 지금 5km 기록으로 예상한 페이스를 씁니다.</p>
@@ -468,7 +475,7 @@
         <div class="card">
           <h2>레벨 기준과 롱런 목표 거리</h2>
           <div class="table-wrap"><table class="ref" id="levelRefTable"></table></div>
-          <p class="note-inline" style="margin-top:10px;">하프는 19~20km(대회 거리의 약 90%)를 마지막 긴 롱런으로 삼고, 21km 전체를 미리 뛰지는 않습니다. 풀은 부상 위험 때문에 30km 안팎까지만 올립니다.</p>
+          <p class="note-inline" style="margin-top:10px;">하프는 19~20km(대회 거리의 약 90%)를 마지막 긴 롱런으로 삼고, 21km 전체를 미리 뛰지는 않습니다. 풀은 부상 위험 때문에 30km 안팎까지만 올립니다. 5km·10km는 대회 거리보다 긴 이지 롱런으로 지구력 바탕을 만듭니다.</p>
           <p class="note-inline" id="achievedPeakNote" style="margin-top:6px;"></p>
         </div>
         <div class="card fold">
@@ -551,7 +558,7 @@
                 <li><b>레벨 분류</b>: 10km 환산 58분 이상 입문, 42~58분 중급, 42분 미만 숙련. 여성은 기준을 약 10% 완만하게.</li>
                 <li><b>훈련 페이스</b>: 10km 환산 페이스 × 고정 비율(회복 1.30, 이지 1.18, 역치 1.02, 인터벌 0.95, 레페티션 0.90).</li>
                 <li><b>심박존</b>: 5km 평균 심박 × 0.97을 LTHR로 보고 비율로 나눔.</li>
-                <li><b>롱런 목표 거리</b>: 레벨·종목별 고정값. 시간 상한은 하프 150분, 풀 180분(강의자료는 90–120분 지속주, 풀 평가 90–180분 노출을 제시).</li>
+                <li><b>롱런 목표 거리</b>: 레벨·종목별 고정값. 시간 상한은 5km 75분, 10km 100분, 하프 150분, 풀 180분(강의자료는 90–120분 지속주, 풀 평가 90–180분 노출을 제시).</li>
                 <li><b>ACWR 구간</b>: 0.8 / 1.3 / 1.5 경계. 개인의 부상 확률을 계산하는 공식은 없으므로 위험 예측이 아니라 부하 변화 확인용입니다.</li>
                 <li><b>자가조절 신호</b>: 안정시 심박 +5bpm, 수면 −1.5시간, 피로 8 이상 등.</li>
               </ul>
@@ -680,9 +687,9 @@
 
   // ---------- Level model ----------
   var LEVELS = {
-    beginner: { label:"입문", startVol:17, capHalf:32, capFull:38, growth:0.065, cycle:3, recoveryDrop:0.25, accumRatio:0.6, longRatio:0.28, peakLongHalf:19, peakLongFull:27, ratio:{easy:90,mod:5,hard:5} },
-    intermediate: { label:"중급", startVol:35, capHalf:42, capFull:48, growth:0.08, cycle:4, recoveryDrop:0.25, accumRatio:0.4, longRatio:0.27, peakLongHalf:20, peakLongFull:30, ratio:{easy:80,mod:10,hard:10} },
-    advanced: { label:"숙련", startVol:60, capHalf:75, capFull:88, growth:0.065, cycle:4, recoveryDrop:0.2, accumRatio:0.25, longRatio:0.23, peakLongHalf:22, peakLongFull:32, ratio:{easy:77,mod:11,hard:12} }
+    beginner: { label:"입문", startVol:17, cap5k:24, cap10k:28, capHalf:32, capFull:38, growth:0.065, cycle:3, recoveryDrop:0.25, accumRatio:0.6, longRatio:0.28, peakLong5k:8, peakLong10k:12, peakLongHalf:19, peakLongFull:27, ratio:{easy:90,mod:5,hard:5} },
+    intermediate: { label:"중급", startVol:35, cap5k:34, cap10k:38, capHalf:42, capFull:48, growth:0.08, cycle:4, recoveryDrop:0.25, accumRatio:0.4, longRatio:0.27, peakLong5k:12, peakLong10k:15, peakLongHalf:20, peakLongFull:30, ratio:{easy:80,mod:10,hard:10} },
+    advanced: { label:"숙련", startVol:60, cap5k:55, cap10k:65, capHalf:75, capFull:88, growth:0.065, cycle:4, recoveryDrop:0.2, accumRatio:0.25, longRatio:0.23, peakLong5k:15, peakLong10k:18, peakLongHalf:22, peakLongFull:32, ratio:{easy:77,mod:11,hard:12} }
   };
   function fiveKmToTenEquivSec(fiveSec){ return fiveSec*Math.pow(2,1.06); }
   function classifyLevel(tenEquivSec, gender){
@@ -712,9 +719,9 @@
   // ---------- Block allocation ----------
   function getTaperWeeks(tw,isFull){ var t=tw<=6?1:(tw<=10?1:2); if(isFull) t=Math.max(t, tw>=8?2:1); return t; }
   function getRealizationWeeks(tw,isFull){ return (isFull && tw>=9)?4:3; }
-  function buildAllocation(tw, level, isFull, accumOverride){
+  function buildAllocation(tw, level, isFull, accumOverride, isShortRace){
     tw = Math.max(tw,2);
-    var taper=getTaperWeeks(tw,isFull), realization=getRealizationWeeks(tw,isFull);
+    var taper=isShortRace?1:getTaperWeeks(tw,isFull), realization=getRealizationWeeks(tw,isFull);
     while(taper+realization>tw && realization>2) realization--;
     while(taper+realization>tw && taper>1) taper--;
     var remaining = Math.max(tw-taper-realization,0);
@@ -785,14 +792,14 @@
 
   // 롱런 시간 상한(time-on-feet): 강의자료는 거리보다 노출 시간·상대강도를 함께 보라고 설명한다
   // (지속주 90~120분, Full 평가 90~180분). 상한값 자체는 앱 기본값.
-  var LONG_CAP_MIN = { Half:150, Full:180 };
+  var LONG_CAP_MIN = { "5K":75, "10K":100, Half:150, Full:180 };
   function easySecFor(st, macro){
-    var dist = macro==="Full" ? FULL_KM : HALF_KM;
+    var dist = raceInfo(macro).km;
     var guard = Math.min(racePaceFor(st, macro).sec, predictedPaceSec(st.pace10k, dist));
     return Math.max(st.pace10k*1.18, guard*1.10);
   }
   function effPeakLong(L, st, macro){
-    var base = macro==="Full" ? L.peakLongFull : L.peakLongHalf;
+    var base = basePeakLong(L, macro);
     var capKm = LONG_CAP_MIN[macro]*60/easySecFor(st, macro);
     return Math.min(base, capKm);
   }
@@ -825,12 +832,13 @@
       fullPlan.weeks.forEach(function(w,i){ schedule.push({block:w.block, volume:w.volume, macro:"Full", longRun:fullLong.series[i], recovery:w.recovery}); });
       return { schedule:schedule, start:start, raceDate:fullDate, halfDate:halfDate, achievedPeaks:{half:halfLong.achievedPeak, full:fullLong.achievedPeak}, idealPeaks:{half:halfPeak, full:fullPeak} };
     } else {
-      var isFull = settings.goal==="full";
-      var macro = isFull ? "Full" : "Half";
+      var macro = GOAL_MACRO[settings.goal] || "Half";
+      var isFull = macro==="Full";
       var race=parseDate(settings.raceDate);
       var tw=Math.max(calWeeks(start,race),3);
-      var alloc=buildAllocation(tw,level,isFull);
-      var plan=planMacrocycle(alloc,level,startVolAdj, isFull?L.capFull:L.capHalf, L.growth,L.cycle,L.recoveryDrop);
+      var alloc=buildAllocation(tw,level,isFull,null,isShort(macro));
+      var cap = capFor(L, macro);
+      var plan=planMacrocycle(alloc,level,Math.min(startVolAdj,cap), cap, L.growth,L.cycle,L.recoveryDrop);
       var peakLong = effPeakLong(L, settings, macro);
       var startLong = safeStartLong(maxRun, peakLong);
       var longSeries=longRunSeries(alloc.accumWeeks+alloc.transWeeks, alloc.realizationWeeks, alloc.taperWeeks, peakLong, L.cycle, startLong);
@@ -867,9 +875,14 @@
     Transmutation: { long:"롱런 (시간 늘리기 · 보급 연습)", key:["MP 지속주 (마라톤 페이스)","Tempo 지속주 (중강도)"] },
     Realization: { long:"롱런 + 후반 MP 구간 (보급·신발·코스 리허설)", key:["MP 지속주 (목표 페이스로 길게)","짧은 역치(threshold) 유지"] }
   };
+  var SHORT_OVERRIDES = {
+    Transmutation: { long:"롱런 (이지)", key:["VO2max 인터벌 (3~5분 반복)","역치(Threshold) 지속주"] },
+    Realization: { long:"롱런 (이지, 거리 유지)", key:["레이스페이스 인터벌 (목표 속도 유지)","짧은 반복주 (스피드)"] }
+  };
   function getPools(block, macro){
     var p = SESSION_POOLS[block];
     if(macro==="Full" && FULL_OVERRIDES[block]){ var o=FULL_OVERRIDES[block]; return { long:o.long||p.long, key:o.key||p.key, fillers:p.fillers }; }
+    if(isShort(macro) && SHORT_OVERRIDES[block]){ var o2=SHORT_OVERRIDES[block]; return { long:o2.long||p.long, key:o2.key||p.key, fillers:p.fillers }; }
     return p;
   }
   var MIN_EASY_KM = { beginner:3, intermediate:4, advanced:5 };
@@ -943,11 +956,23 @@
 
   // ---------- 목표 페이스 ----------
   var HALF_KM = 21.0975, FULL_KM = 42.195;
+  var RACE = {
+    "5K": { km:5, name:"5km", short:"5km", goalKey:"goal5Sec" },
+    "10K": { km:10, name:"10km", short:"10km", goalKey:"goal10Sec" },
+    Half: { km:HALF_KM, name:"하프 마라톤", short:"하프", goalKey:"goalHalfSec" },
+    Full: { km:FULL_KM, name:"풀 마라톤", short:"풀", goalKey:"goalFullSec" }
+  };
+  // 전환주처럼 대회가 아닌 구간은 하프 기준으로 계산한다(기존 동작과 같음).
+  function raceInfo(m){ return RACE[m] || RACE.Half; }
+  var GOAL_MACRO = { "5k":"5K", "10k":"10K", half:"Half", full:"Full" };
+  function racesOf(s){ return s.goal==="half2full" ? ["Half","Full"] : [GOAL_MACRO[s.goal]||"Half"]; }
+  function isShort(macro){ return macro==="5K" || macro==="10K"; }
+  function capFor(L, macro){ return {"5K":L.cap5k, "10K":L.cap10k, Half:L.capHalf, Full:L.capFull}[macro]; }
+  function basePeakLong(L, macro){ return {"5K":L.peakLong5k, "10K":L.peakLong10k, Half:L.peakLongHalf, Full:L.peakLongFull}[macro]; }
   function predictedPaceSec(pace10k, distKm){ return pace10k*10*Math.pow(distKm/10,1.06)/distKm; }
   function racePaceFor(s, macro){
-    var isFull = macro==="Full";
-    var dist = isFull ? FULL_KM : HALF_KM;
-    var goalSec = isFull ? s.goalFullSec : s.goalHalfSec;
+    var dist = raceInfo(macro).km;
+    var goalSec = s[raceInfo(macro).goalKey];
     if(goalSec) return { sec: goalSec/dist, isGoal:true };
     return { sec: predictedPaceSec(s.pace10k, dist), isGoal:false };
   }
@@ -956,6 +981,8 @@
     var thr = s.pace10k*1.02;
     var easy = easySecFor(s, macro);
     if(label.indexOf("레이스페이스")>=0 || label.indexOf("목표페이스")>=0 || label.indexOf("짧고 날카로운")>=0 || label.indexOf("MP")>=0 || label.indexOf("🏁")>=0) return race;
+    if(label.indexOf("VO2max")>=0) return s.pace10k*0.95;
+    if(label.indexOf("반복주")>=0) return s.pace10k*0.90;
     if(label.toLowerCase().indexOf("threshold")>=0) return thr;
     if(label.indexOf("Tempo")>=0) return (thr+race)/2;
     if(label.indexOf("이지")>=0 || label.indexOf("미들")>=0 || label.indexOf("롱런")>=0 || label.indexOf("조깅")>=0) return easy;
@@ -977,7 +1004,7 @@
   }
   function raceEventsOf(s){
     if(s.goal==="half2full") return [{date:parseDate(s.halfDate), macro:"Half"},{date:parseDate(s.raceDate), macro:"Full"}];
-    return [{date:parseDate(s.raceDate), macro: s.goal==="full"?"Full":"Half"}];
+    return [{date:parseDate(s.raceDate), macro: GOAL_MACRO[s.goal]||"Half"}];
   }
   // 한 주의 요일별(월~일) 계획. 대회가 든 주는 대회·전날·대회 후를 날짜 기준으로 덮어쓴다.
   function buildWeekDays(i, w, s, built){
@@ -997,11 +1024,12 @@
         else days[k2] = {active:true, session:"이지 짧게", km:small};
       }
       if(r-1>=0){
-        days[r-1] = { active:true, event:"eve", km:isFull?1.5:2.5,
-          session: isFull ? "전날 조깅 10~15분 (또는 완전 휴식)" : "전날 조깅 10~20분 + 스트라이드 2~4회" };
+        var shortRace = isShort(ev.macro);
+        days[r-1] = { active:true, event:"eve", km:isFull?1.5:(shortRace?3:2.5),
+          session: isFull ? "전날 조깅 10~15분 (또는 완전 휴식)" : (shortRace ? "전날 조깅 15~20분 + 스트라이드 3~4회" : "전날 조깅 10~20분 + 스트라이드 2~4회") };
       }
       if(r<=6){
-        days[r] = { active:true, event:"race", km:isFull?FULL_KM:HALF_KM, session:"🏁 대회 ("+(isFull?"풀":"하프")+")" };
+        days[r] = { active:true, event:"race", km:RACE[ev.macro].km, session:"🏁 대회 ("+RACE[ev.macro].short+")" };
         for(var k3=r+1;k3<7;k3++) days[k3] = {active:false, session:"대회 후 회복 (러닝 쉬기)", km:0};
       }
       days.hardAdjacent = false;
@@ -1012,12 +1040,12 @@
   // 다른 사건이므로 거리뿐 아니라 time-on-feet과 상대강도를 함께 본다. 병력은 위험 맥락의 요소로 확인한다.
   function courseDemandHtml(s){
     var prof = getActiveProfile();
-    var races = s.goal==="half2full" ? ["Half","Full"] : [s.goal==="full"?"Full":"Half"];
+    var races = racesOf(s);
     var lines = races.map(function(mc){
-      var dist = mc==="Full"?FULL_KM:HALF_KM;
-      var goalSec = mc==="Full" ? s.goalFullSec : s.goalHalfSec;
+      var dist = RACE[mc].km;
+      var goalSec = s[RACE[mc].goalKey];
       var sec = goalSec || predictedPaceSec(s.pace10k, dist)*dist;
-      return (mc==="Full"?"풀":"하프")+" 예상 경기시간 약 <b>"+fmtDur(sec/60)+"</b>";
+      return RACE[mc].short+" 예상 경기시간 약 <b>"+fmtDur(sec/60)+"</b>";
     }).join(" · ");
     var html = '<div style="border-top:1px solid var(--line); margin-top:10px; padding-top:10px;">';
     html += '<div style="font-weight:700; margin-bottom:4px;">코스 요구도</div>';
@@ -1029,14 +1057,13 @@
   }
   function fmtHMS(sec){ sec=Math.round(sec); var h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), x=sec%60; return h+":"+pad2(m)+":"+pad2(x); }
   function goalPaceHtml(s){
-    var races = s.goal==="half2full" ? ["Half","Full"] : [s.goal==="full"?"Full":"Half"];
+    var races = racesOf(s);
     return races.map(function(mc){
-      var isFull = mc==="Full";
-      var dist = isFull?FULL_KM:HALF_KM;
-      var goalSec = isFull ? s.goalFullSec : s.goalHalfSec;
+      var dist = RACE[mc].km;
+      var goalSec = s[RACE[mc].goalKey];
       var predPace = predictedPaceSec(s.pace10k, dist);
       var predTime = predPace*dist;
-      var name = isFull?"풀 마라톤":"하프 마라톤";
+      var name = RACE[mc].name;
       var html = '<div style="margin-bottom:12px;"><div style="font-weight:700; margin-bottom:6px;">'+name+'</div>';
       html += '<div class="zone-row"><span class="zone-name">현재 기록 기준 예상</span><span class="zone-val">'+fmtHMS(predTime)+' ('+fmtPace(predPace)+'/km)</span></div>';
       if(goalSec){
@@ -1155,15 +1182,18 @@
       goalSegBtns.forEach(function(b){ b.classList.remove("active"); });
       btn.classList.add("active");
       currentGoal = btn.getAttribute("data-goal");
-      document.getElementById("halfDateField").style.display = currentGoal==="half2full" ? "block":"none";
-      document.getElementById("raceDateLabel").textContent = currentGoal==="half2full" ? "풀 마라톤 대회일" : (currentGoal==="full" ? "풀 마라톤 대회일" : "하프 마라톤 대회일");
       updateGoalFields();
     });
   });
-  goalSegBtns[0].classList.add("active");
+  document.querySelector('#goalSeg button[data-goal="half"]').classList.add("active");
   function updateGoalFields(){
-    document.getElementById("goalHalfField").style.display = (currentGoal==="half"||currentGoal==="half2full") ? "block":"none";
-    document.getElementById("goalFullField").style.display = (currentGoal==="full"||currentGoal==="half2full") ? "block":"none";
+    var g = currentGoal;
+    document.getElementById("halfDateField").style.display = g==="half2full" ? "block":"none";
+    document.getElementById("raceDateLabel").textContent = {"5k":"5km 대회일","10k":"10km 대회일",half:"하프 마라톤 대회일",full:"풀 마라톤 대회일",half2full:"풀 마라톤 대회일"}[g] || "대회일";
+    document.getElementById("goalHalfField").style.display = (g==="half"||g==="half2full") ? "block":"none";
+    document.getElementById("goalFullField").style.display = (g==="full"||g==="half2full") ? "block":"none";
+    document.getElementById("goalShortField").style.display = (g==="5k"||g==="10k") ? "block":"none";
+    document.getElementById("goalShortLabel").textContent = (g==="5k"?"5km":"10km")+" 목표 기록 (선택)";
   }
   updateGoalFields();
 
@@ -1195,8 +1225,6 @@
       if(s.halfDate) document.getElementById("halfDate").value=s.halfDate;
       goalSegBtns.forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-goal")===s.goal); });
       currentGoal=s.goal;
-      document.getElementById("halfDateField").style.display = s.goal==="half2full"?"block":"none";
-      document.getElementById("raceDateLabel").textContent = s.goal==="half2full"?"풀 마라톤 대회일":(s.goal==="full"?"풀 마라톤 대회일":"하프 마라톤 대회일");
       renderWeekdayPicker(s.weekdayPattern||defaultWeekdayPattern);
       updateGoalFields();
       document.getElementById("levelOverride").value = s.levelOverride || "";
@@ -1205,6 +1233,9 @@
       document.getElementById("gh-m").value = s.goalHalfSec ? Math.round((s.goalHalfSec%3600)/60) : "";
       document.getElementById("gf-h").value = s.goalFullSec ? Math.floor(s.goalFullSec/3600) : "";
       document.getElementById("gf-m").value = s.goalFullSec ? Math.round((s.goalFullSec%3600)/60) : "";
+      var shortSec = s.goal==="5k" ? s.goal5Sec : (s.goal==="10k" ? s.goal10Sec : null);
+      document.getElementById("gs-m").value = shortSec ? Math.floor(shortSec/60) : "";
+      document.getElementById("gs-s").value = shortSec ? Math.round(shortSec%60) : "";
       document.getElementById("resultCard").style.display="block";
       var built=buildSchedule(s);
       document.getElementById("resWeeks").textContent = built.schedule.length+"주";
@@ -1240,8 +1271,9 @@
 
     var ghS = (parseFloat(document.getElementById("gh-h").value)||0)*3600 + (parseFloat(document.getElementById("gh-m").value)||0)*60;
     var gfS = (parseFloat(document.getElementById("gf-h").value)||0)*3600 + (parseFloat(document.getElementById("gf-m").value)||0)*60;
+    var gsS = (parseFloat(document.getElementById("gs-m").value)||0)*60 + (parseFloat(document.getElementById("gs-s").value)||0);
     var d = getActiveData();
-    d.settings = { goal:currentGoal, startDate:startDate, raceDate:raceDate, halfDate:halfDate, level:level, autoLevel:autoLevel, levelOverride:levelOverride, pace10k:pace10k, testHR:lthr, maxRun:profile.maxRun, weekdayPattern:pattern, goalHalfSec: ghS||null, goalFullSec: gfS||null, courseNote: document.getElementById("courseNote").value.trim() };
+    d.settings = { goal:currentGoal, startDate:startDate, raceDate:raceDate, halfDate:halfDate, level:level, autoLevel:autoLevel, levelOverride:levelOverride, pace10k:pace10k, testHR:lthr, maxRun:profile.maxRun, weekdayPattern:pattern, goalHalfSec: ghS||null, goalFullSec: gfS||null, goal5Sec: (currentGoal==="5k" && gsS) ? gsS : null, goal10Sec: (currentGoal==="10k" && gsS) ? gsS : null, courseNote: document.getElementById("courseNote").value.trim() };
     d.weekOverrides = {};
     saveState(); renderAll(); switchTab("program");
   });
@@ -1253,9 +1285,9 @@
       {key:"intermediate", time:"42~58분", half:LEVELS.intermediate.peakLongHalf, full:LEVELS.intermediate.peakLongFull},
       {key:"advanced", time:"42분 미만", half:LEVELS.advanced.peakLongHalf, full:LEVELS.advanced.peakLongFull}
     ];
-    var html = '<thead><tr><th>레벨</th><th>10km 환산 기준</th><th class="num">Half 롱런 목표</th><th class="num">Full 롱런 목표</th></tr></thead><tbody>';
+    var html = '<thead><tr><th>레벨</th><th>10km 환산 기준</th><th class="num">5km</th><th class="num">10km</th><th class="num">하프</th><th class="num">풀</th></tr></thead><tbody>';
     rows.forEach(function(r){
-      html += '<tr class="'+(r.key===currentLevel?'current-level':'')+'"><td>'+LEVELS[r.key].label+'</td><td>'+r.time+'</td><td class="num">'+r.half+'km</td><td class="num">'+r.full+'km</td></tr>';
+      html += '<tr class="'+(r.key===currentLevel?'current-level':'')+'"><td>'+LEVELS[r.key].label+'</td><td>'+r.time+'</td><td class="num">'+LEVELS[r.key].peakLong5k+'km</td><td class="num">'+LEVELS[r.key].peakLong10k+'km</td><td class="num">'+r.half+'km</td><td class="num">'+r.full+'km</td></tr>';
     });
     html += '</tbody>';
     return html;
@@ -1290,6 +1322,7 @@
     Transition: "보강: 회복 중심으로 가볍게."
   };
   function evalTextFor(macro){
+    if(isShort(macro)) return "5·10km는 빠른 반복 훈련 뒤 다음날까지 회복되는지와 목표 페이스가 편해지는지";
     return macro==="Full" ? "풀은 90–180분 달린 뒤에도 마라톤 페이스와 자세가 유지되는지" : "하프는 60–90분 달린 뒤 역치 페이스가 얼마나 떨어지는지";
   }
 
@@ -1313,14 +1346,14 @@
 
     var built=buildSchedule(s);
     var noteEl = document.getElementById("achievedPeakNote");
-    var capNote = " 롱런은 달린 시간이 하프 150분, 풀 180분을 넘지 않게 제한했습니다.";
+    var capNote = s.goal==="half2full" ? " 롱런은 달린 시간이 하프 150분, 풀 180분을 넘지 않게 제한했습니다." : " 롱런은 달린 시간이 "+LONG_CAP_MIN[GOAL_MACRO[s.goal]]+"분을 넘지 않게 제한했습니다.";
     if(s.goal==="half2full"){
       var ap = built.achievedPeaks, ip = built.idealPeaks;
       noteEl.innerHTML = "입력하신 최대 완주거리("+s.maxRun+"km)에서 시작해, 이번 프로그램의 롱런은 하프 구간 약 <b>"+Math.round(ap.half)+"km</b>(목표 "+Math.round(ip.half)+"km), 풀 구간 약 <b>"+Math.round(ap.full)+"km</b>(목표 "+Math.round(ip.full)+"km)까지 올라갑니다."+capNote;
     } else {
       var ap2 = built.achievedPeaks.single, ideal = built.idealPeak;
       var short = ap2 < ideal-1.5;
-      var raceName = s.goal==="full" ? "풀" : "하프";
+      var raceName = RACE[GOAL_MACRO[s.goal]].short;
       var msg = "입력하신 최대 완주거리("+s.maxRun+"km)에서 시작해, 이번 프로그램의 롱런은 최대 약 <b>"+Math.round(ap2)+"km</b>까지 올라갑니다(목표 "+Math.round(ideal)+"km).";
       if(short){
         var need = weeksToReachLong(built.startLong, ideal, LEVELS[s.level].cycle);
