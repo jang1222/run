@@ -1145,6 +1145,9 @@
     var remaining = selectedIdx.filter(function(d){ return d!==longDay; });
     var assign = {}; assign[longDay] = pools.long;
     // 강의자료: hard day 간격과 연속 훈련일을 함께 본다 → 핵심 세션은 롱런·다른 핵심 세션과 가장 멀리 떨어진 요일에 둔다.
+    // 연속 훈련일: 롱런 바로 앞뒤 날은 회복이 안 된 상태이므로 핵심 훈련을 두지 않고 짧은 회복주로 둔다.
+    // 핵심 세션끼리도 하루 이상 띄운다. 둘 곳이 없으면 그 주의 강도 자극은 롱런 후반에 합친다.
+    var light0 = (block==="Taper" || block==="Transition");
     var hard = [longDay];
     var keyPool = pools.key.slice(); var rem = remaining.slice();
     while(rem.length && keyPool.length){
@@ -1153,11 +1156,23 @@
         var sc = Math.min.apply(null, hard.map(function(h){ return circDist(dd,h); }));
         if(sc>bestScore){ bestScore=sc; best=dd; }
       });
+      if(bestScore<2 && !light0) break;
       assign[best] = keyPool.shift(); hard.push(best);
       rem = rem.filter(function(x){ return x!==best; });
     }
+    var keysPlaced = hard.length-1;
+    if(pools.key.length && keysPlaced===0 && !light0 && pools.long.indexOf("후반")<0){
+      assign[longDay] = pools.long.replace(/\s*\(.*\)$/, "") + (block==="Realization" ? " (후반 목표 속도 구간 포함)" : " (후반 15~20분 템포 포함)");
+      result.keyMerged = true;
+    } else if(pools.key.length && keysPlaced===0 && !light0){
+      result.keyMerged = true;
+    }
+    var recoveryDays = {};
+    if(!light0) rem.forEach(function(dd){ if(circDist(dd,longDay)===1) recoveryDays[dd] = true; });
     var fillerPool = pools.fillers.slice();
-    rem.forEach(function(dd){ assign[dd] = fillerPool.length?fillerPool.shift():"이지 러닝"; });
+    rem.filter(function(dd){ return !recoveryDays[dd]; }).forEach(function(dd){ assign[dd] = fillerPool.length?fillerPool.shift():"이지 러닝"; });
+    rem.filter(function(dd){ return recoveryDays[dd]; }).forEach(function(dd){ assign[dd] = "회복 이지 (짧게)"; });
+    result.backToBack = Object.keys(recoveryDays).length>0;
     var adj=false;
     for(var a1=0;a1<hard.length;a1++){ for(var a2=a1+1;a2<hard.length;a2++){ if(circDist(hard[a1],hard[a2])===1) adj=true; } }
     result.hardAdjacent = adj;
@@ -1189,7 +1204,8 @@
       kmByDay[longDay] = longKm;
       otherIdx.forEach(function(dd){
         var km = othersTotal*dayWeight(assign[dd])/sumW;
-        kmByDay[dd] = Math.min(Math.max(km, floor), Math.max(cap, floor));
+        var dayCap = recoveryDays[dd] ? longKm*0.5 : cap;
+        kmByDay[dd] = Math.min(Math.max(km, floor), Math.max(dayCap, floor));
       });
     }
     selectedIdx.forEach(function(d){ result[d] = { active:true, session: assign[d], km: kmByDay[d] }; });
@@ -1241,7 +1257,7 @@
       if(!d.event && d.session.indexOf("롱런")>=0 && d.session.indexOf("보급")<0 && mins!=null && mins>=90) txt += ' · 보급 연습';
       return { active:d.active, session:txt, km:d.km, pace:pc, min:mins, event:d.event };
     });
-    out.hardAdjacent = days.hardAdjacent;
+    out.hardAdjacent = days.hardAdjacent; out.backToBack = days.backToBack; out.keyMerged = days.keyMerged;
     return out;
   }
   function raceEventsOf(s){
@@ -1274,7 +1290,7 @@
         days[r] = { active:true, event:"race", km:RACE[ev.macro].km, session:"🏁 대회 ("+RACE[ev.macro].short+")" };
         for(var k3=r+1;k3<7;k3++) days[k3] = {active:false, session:"대회 후 회복 (러닝 쉬기)", km:0};
       }
-      days.hardAdjacent = false;
+      days.hardAdjacent = false; days.backToBack = false; days.keyMerged = false;
     });
     return withPaces(days, s, w.macro);
   }
@@ -1618,6 +1634,7 @@
       html += '<div class="weekhead">';
       html += '<div class="weekhead-top"><span class="wk">'+(i+1)+'주차'+(isCurrent?'<span class="now-tag">이번 주</span>':'')+'</span><span class="dates">'+fmtDateShort(weekStart)+' – '+fmtDateShort(weekEnd)+'</span></div>';
       html += '<div class="weekhead-meta"><span class="blocktag '+w.block+'">'+BLOCK_LABEL[w.block]+'</span>'+(w.recovery?'<span class="blocktag Taper">회복·점검 주</span>':'')+'<span>주간 '+Math.round(actualTotal)+'km'+(adjustedUp?' (훈련 요일 수에 맞춰 '+Math.round(w.volume)+'km에서 조정)':'')+'</span><span>쉬움:중간:힘듦 = '+intensityRatio(w.block,s.level)+'</span></div>';
+      if(days.backToBack) html += '<div class="week-note">롱런 앞뒤로 붙은 날은 회복을 위해 짧은 이지 러닝으로 잡았습니다'+(days.keyMerged?'. 강도 훈련을 둘 날이 없어 이번 주 강도 자극은 롱런 후반에 넣었습니다':'')+'. 가능하면 훈련일 사이에 하루씩 쉬는 날을 두세요.</div>';
       if(days.hardAdjacent) html += '<div class="week-note warn">⚠ 롱런과 핵심 훈련이 이틀 연속으로 붙어 있습니다. 가능하면 요일을 바꿔 사이에 하루를 두세요.</div>';
       html += '<div class="week-note">'+STRENGTH_BY_BLOCK[w.block]+'</div>';
       if(w.recovery) html += '<div class="week-note">회복주라고 몸이 저절로 회복되지는 않습니다. 이번 주에는 같은 페이스에서 심박·체감 강도, 롱런 전·후반 심박 차이, 한 발 카프 레이즈 횟수, 다음날 아침 뻣뻣함을 확인하세요. 기준: '+evalTextFor(w.macro)+'.</div>';
