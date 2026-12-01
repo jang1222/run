@@ -16,6 +16,7 @@
 | `admin.html` | 관리자용 회원 관리 페이지 |
 | `config.js` | Supabase 연결 정보 (비어 있으면 브라우저에만 저장하는 모드) |
 | `supabase/schema.sql` | 데이터베이스 표와 접근 권한 |
+| `manifest.webmanifest`, `icons/` | 홈 화면에 추가했을 때의 앱 이름과 아이콘 (`icons/icon.svg`가 원본) |
 
 ## 서버 저장 설정 (Supabase)
 
