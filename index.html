@@ -1343,22 +1343,35 @@
     var ac = computeACWR(toDateStr(addDays(today,1)));
     if(ac.value!=null && ac.value>1.5){ ctx.acwrHigh = true; ctx.reasons.push("최근 7일 부하가 평소보다 크게 늘었습니다(ACWR "+ac.value.toFixed(2)+")"); }
     // 4) 실제로 뛴 거리 (러닝 기록이 있을 때만)
+    // 오늘 기록이 있으면 오늘까지, 없으면 어제까지의 7일을 본다.
     var ranDates = recent.filter(function(dt){ return logs[dt].ran && logs[dt].distance>0; });
+    ctx.shortNext = 1;
     if(ranDates.length){
-      var planned7 = 0, actual7 = 0;
-      for(var k=1;k<=7;k++){
+      var planned7 = 0, actual7 = 0, sessions = 0, lastShort = null;
+      var todayLogged = !!(logs[todayStr] && (logs[todayStr].ran || logs[todayStr].distance!=null));
+      for(var k=(todayLogged?0:1); k<=(todayLogged?6:7); k++){
         var dt = toDateStr(addDays(today,-k));
         if(dt < s.startDate) continue;
-        var pd = plannedDayOn(dt, s, built);
-        if(pd && pd.active && !pd.event) planned7 += pd.km;
-        var lg = logs[dt];
-        if(lg && lg.ran && lg.distance) actual7 += lg.distance;
+        var pd = plannedDayOn(dt, s, built), lg = logs[dt];
+        var act = (lg && lg.ran && lg.distance) ? lg.distance : 0;
+        if(pd && pd.active && !pd.event){
+          planned7 += pd.km; sessions++;
+          if(!lastShort && act < pd.km*0.5) lastShort = { dt:dt, planned:pd.km, actual:act };
+        }
+        actual7 += act;
       }
-      if(planned7>=8 && actual7 < planned7*0.7){
+      if(sessions>=2 && planned7>=5 && actual7 < planned7*0.7){
         ctx.volFactor = Math.max(0.6, Math.min(1, actual7*1.25/planned7));
-        ctx.reasons.push("지난 7일 실제로 "+Math.round(actual7*10)/10+"km를 달려 계획("+Math.round(planned7)+"km)보다 적었습니다. 밀린 거리는 몰아서 채우지 않습니다");
+        ctx.reasons.push((todayLogged?"오늘까지 ":"지난 ")+"7일 실제로 "+Math.round(actual7*10)/10+"km를 달려 계획("+Math.round(planned7)+"km)보다 적었습니다. 밀린 거리는 몰아서 채우지 않고 앞으로의 거리를 줄였습니다");
+      } else if(lastShort){
+        // 한 번 크게 못 채운 경우: 남은 거리를 다른 날에 더하지 않고, 바로 다음 훈련만 조금 줄인다
+        ctx.shortNext = 0.85;
+        ctx.reasons.push((lastShort.dt===todayStr?"오늘":fmtDateShort(parseDate(lastShort.dt)))+" 계획 "+Math.round(lastShort.planned*10)/10+"km 중 "+Math.round(lastShort.actual*10)/10+"km를 달렸습니다. 못 뛴 거리는 다른 날에 더하지 않고, 다음 훈련을 조금 줄였습니다");
       }
       ctx.lmax = Math.max.apply(null, ranDates.map(function(dt){ return logs[dt].distance; }));
+      // 기록을 시작한 지 2주가 안 됐으면, 프로필에 적은 최근 최대 거리도 기준으로 함께 본다
+      var firstLog = Object.keys(logs).sort()[0];
+      if(firstLog > from14 && s.maxRun) ctx.lmax = Math.max(ctx.lmax, s.maxRun*0.9);
       ctx.longCap = ctx.lmax*1.1 + 1;
     }
     // 앞으로 7일의 계획을 날짜별로 정한다 (오늘 이미 뛰었으면 내일부터)
@@ -1383,12 +1396,13 @@
         if(!acwrUsed && isHardLabel(label) && !isLongLabel(label)){ label = "이지 러닝 (강도 낮춤)"; acwrUsed = true; }
       }
       if(ctx.volFactor<1){ km *= ctx.volFactor; why.push("실제 달린 거리"); }
+      else if(ctx.shortNext<1 && k2===0){ km *= ctx.shortNext; why.push("직전 훈련 거리 부족"); }
       if(ctx.longCap && isLongLabel(label) && km > ctx.longCap+0.3){ km = ctx.longCap; longCapUsed = true; why.push("최근 최장 "+Math.round(ctx.lmax*10)/10+"km 기준"); }
       km = Math.max(km, Math.min(p.km, floor));
       if(why.length) dec[dts] = { label:label, km:km, why:why };
       k2++;
     }
-    if(longCapUsed) ctx.reasons.push("최근 2주 가장 길게 뛴 거리가 "+Math.round(ctx.lmax*10)/10+"km라 롱런을 한 번에 많이 늘리지 않도록 "+Math.round(ctx.longCap*10)/10+"km까지로 제한했습니다");
+    if(longCapUsed) ctx.reasons.push("최근 가장 길게 뛴 거리(기록·프로필 기준)가 "+Math.round(ctx.lmax*10)/10+"km라 롱런을 한 번에 많이 늘리지 않도록 "+Math.round(ctx.longCap*10)/10+"km까지로 제한했습니다");
     ctx.dec = dec;
     return Object.keys(dec).length ? ctx : null;
   }
@@ -1777,11 +1791,14 @@
       var pattern = getWeekPattern(i);
       var days = buildWeekDays(i, w, s, built);
       var actualTotal = days.reduce(function(sum,dd){ return sum+(dd.active?dd.km:0); },0);
-      var adjustedUp = actualTotal > w.volume+0.5 && w.block!=="Taper";
+      var origTotal = days.reduce(function(sum,dd){ return sum+(dd.original ? dd.original.km : (dd.active?dd.km:0)); },0);
+      var ranTotal = 0;
+      for(var rd=0; rd<7; rd++){ var rl = d.logs[toDateStr(addDays(weekStart,rd))]; if(rl && rl.ran && rl.distance) ranTotal += rl.distance; }
+      var adjustedUp = origTotal > w.volume+0.5 && w.block!=="Taper";
       html += '<div class="weekcard'+(isCurrent?' is-current':'')+(isPast?' is-past':'')+'"'+(isCurrent?' id="currentWeek"':'')+'>';
       html += '<div class="weekhead">';
       html += '<div class="weekhead-top"><span class="wk">'+(i+1)+'주차'+(isCurrent?'<span class="now-tag">이번 주</span>':'')+'</span><span class="dates">'+fmtDateShort(weekStart)+' – '+fmtDateShort(weekEnd)+'</span></div>';
-      html += '<div class="weekhead-meta"><span class="blocktag '+w.block+'">'+BLOCK_LABEL[w.block]+'</span>'+(w.recovery?'<span class="blocktag Taper">회복·점검 주</span>':'')+'<span>주간 '+Math.round(actualTotal)+'km'+(adjustedUp?' (훈련 요일 수에 맞춰 '+Math.round(w.volume)+'km에서 조정)':'')+'</span><span>쉬움:중간:힘듦 = '+intensityRatio(w.block,s.level)+'</span></div>';
+      html += '<div class="weekhead-meta"><span class="blocktag '+w.block+'">'+BLOCK_LABEL[w.block]+'</span>'+(w.recovery?'<span class="blocktag Taper">회복·점검 주</span>':'')+'<span>주간 '+Math.round(actualTotal)+'km'+(Math.abs(origTotal-actualTotal)>0.5?' (기록 반영 전 '+Math.round(origTotal)+'km)':(adjustedUp?' (훈련 요일 수에 맞춰 '+Math.round(w.volume)+'km에서 조정)':''))+(ranTotal?' · 실제 '+Math.round(ranTotal*10)/10+'km 달림':'')+'</span><span>쉬움:중간:힘듦 = '+intensityRatio(w.block,s.level)+'</span></div>';
       if(days.adaptReasons) html += '<div class="adj-box"><b>최근 기록을 반영해 앞으로 일정을 조정했습니다.</b><ul style="margin:4px 0 0; padding-left:18px;">'+days.adaptReasons.map(function(r){ return '<li>'+r+'</li>'; }).join("")+'</ul></div>';
       if(days.backToBack) html += '<div class="week-note">롱런 앞뒤로 붙은 날은 회복을 위해 짧은 이지 러닝으로 잡았습니다'+(days.keyMerged?'. 강도 훈련을 둘 날이 없어 이번 주 강도 자극은 롱런 후반에 넣었습니다':'')+'. 가능하면 훈련일 사이에 하루씩 쉬는 날을 두세요.</div>';
       if(days.hardAdjacent) html += '<div class="week-note warn">⚠ 롱런과 핵심 훈련이 이틀 연속으로 붙어 있습니다. 가능하면 요일을 바꿔 사이에 하루를 두세요.</div>';
@@ -1855,7 +1872,7 @@
     html += '<div class="fmini" style="margin-top:8px;"><label>메모 (보급·기온·MP 유지·신발 등)</label><input type="text" class="f-note" value="'+(log.note?String(log.note).replace(/"/g,'&quot;'):'')+'"></div>';
     var hasExisting = log.sleep!=null || log.rhr!=null || log.fatigue!=null || log.motiv!=null || log.ran || log.distance!=null || log.soreness || log.stiff || log.painrun;
     html += '<div class="formrow-btns">';
-    html += '<button class="btn small save-day-btn" data-date="'+dateStr+'">'+(hasExisting?'수정 저장':'저장')+'</button>';
+    html += '<button class="btn small save-day-btn" data-date="'+dateStr+'"'+(ds.active?' data-planned="'+(Math.round((ds.original?ds.original.km:ds.km)*10)/10)+'"':'')+'>'+(hasExisting?'수정 저장':'저장')+'</button>';
     if(hasExisting){ html += '<button class="btn small secondary delete-day-btn" data-date="'+dateStr+'">기록 삭제</button>'; }
     html += '</div>';
     html += '<div class="save-note" id="dayNote-'+dateStr+'"></div>';
@@ -1896,11 +1913,18 @@
         hr1:num(".f-hr1"), hr2:num(".f-hr2"), note: noteEl2 ? noteEl2.value.trim() : "",
         load: (ran && duration && rpe) ? duration*rpe : 0
       };
+      var plannedBefore = saveBtn.getAttribute("data-planned");
       saveState(); renderProgram(); renderDashboard();
       var detailsEl = document.getElementById("day-"+dateStr);
       if(detailsEl) detailsEl.open = true;
+      var adjCount = document.querySelectorAll("#currentWeek .adj-tag").length + (document.getElementById("currentWeek") && document.getElementById("currentWeek").nextElementSibling ? document.getElementById("currentWeek").nextElementSibling.querySelectorAll(".adj-tag").length : 0);
+      var dmsg = "저장되었습니다.";
+      var dist = d.logs[dateStr].distance;
+      if(ran && dist!=null && plannedBefore) dmsg += " 계획 "+plannedBefore+"km 중 "+dist+"km를 달렸습니다.";
+      if(adjCount) dmsg += " 기록을 반영해 앞으로 일정을 조정했습니다('조정' 표시).";
       var dnote = document.getElementById("dayNote-"+dateStr);
-      if(dnote){ dnote.textContent = "저장되었습니다."; setTimeout(function(){ if(dnote) dnote.textContent=""; }, 2000); }
+      if(dnote){ dnote.textContent = dmsg; setTimeout(function(){ if(dnote) dnote.textContent=""; }, 6000); }
+      if(adjCount) notify("기록을 반영해 앞으로 일정을 조정했습니다.");
       return;
     }
     var delBtn = e.target.closest(".delete-day-btn");
