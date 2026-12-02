@@ -235,6 +235,7 @@
   function today(){ var d=new Date(); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
   function daysAgo(n){ var d=new Date(); d.setDate(d.getDate()-n); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
   function fmtStamp(iso){ if(!iso) return "-"; var d=new Date(iso); return (d.getMonth()+1)+"/"+d.getDate()+" "+pad2(d.getHours())+":"+pad2(d.getMinutes()); }
+  function minSec(min){ var t=Math.round(min*60), h=Math.floor(t/3600), m=Math.floor(t%3600/60), sc=t%60; return (h? h+":"+pad2(m) : m)+":"+pad2(sc); }
   function hms(sec){ if(!sec) return "-"; sec=Math.round(sec); var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=sec%60; return (h? h+":"+pad2(m) : m)+":"+pad2(s); }
   function setMsg(t, err){ $("loginMsg").textContent = t||""; $("loginMsg").className = "msg"+(err?" err":""); }
 
@@ -346,7 +347,7 @@
       }
       var dates = Object.keys(logs).sort().reverse();
       if(!dates.length){ html += '<p class="hint" style="margin:0;">저장된 날짜별 기록이 없습니다.</p></div>'; return; }
-      html += '<div class="history"><table><thead><tr><th>날짜</th><th class="num">수면</th><th class="num">피로</th><th class="num">의욕</th><th class="num">안정시HR</th><th>통증·반응</th><th>러닝</th><th class="num">거리</th><th class="num">시간</th><th class="num">평균HR</th><th class="num">RPE</th><th class="num">부하</th><th class="num">후반HR변화</th><th>메모</th></tr></thead><tbody>';
+      html += '<div class="history"><table><thead><tr><th>날짜</th><th class="num">수면</th><th class="num">피로</th><th class="num">의욕</th><th class="num">안정시HR</th><th>통증·반응</th><th>러닝</th><th class="num">거리</th><th class="num">시간</th><th class="num">페이스</th><th class="num">평균HR</th><th class="num">RPE</th><th class="num">부하</th><th class="num">후반HR변화</th><th>메모</th></tr></thead><tbody>';
       dates.forEach(function(dt){
         var l = logs[dt] || {};
         var pain = [l.soreness?"근육통":"", l.painrun?"운동 중 통증":"", l.stiff?"아침 뻣뻣함":"", l.cycle?"월경주기":""].filter(Boolean).join(", ");
@@ -355,7 +356,7 @@
           '<td class="num">'+(l.sleep!=null?esc(l.sleep)+"h":"-")+'</td><td class="num">'+(l.fatigue!=null?esc(l.fatigue):"-")+'</td><td class="num">'+(l.motiv!=null?esc(l.motiv):"-")+'</td>' +
           '<td class="num">'+(l.rhr!=null?esc(l.rhr):"-")+'</td>' +
           '<td>'+(pain ? '<span class="chip '+((l.painrun||l.soreness)?'alert':'warn')+'">'+esc(pain)+'</span>' : "-")+'</td>' +
-          '<td>'+(l.ran?"✓":"-")+'</td><td class="num">'+(l.distance!=null?esc(l.distance)+"km":"-")+'</td><td class="num">'+(l.duration!=null?esc(l.duration)+"분":"-")+'</td>' +
+          '<td>'+(l.ran?"✓":"-")+'</td><td class="num">'+(l.distance!=null?esc(l.distance)+"km":"-")+'</td><td class="num mono">'+(l.duration!=null?minSec(l.duration):"-")+'</td><td class="num mono">'+((l.ran && l.distance>0 && l.duration>0)?minSec(l.duration/l.distance)+"/km":"-")+'</td>' +
           '<td class="num">'+(l.avgHR!=null?esc(l.avgHR):"-")+'</td><td class="num">'+(l.rpe!=null?esc(l.rpe):"-")+'</td><td class="num">'+(l.load?Math.round(l.load):"-")+'</td>' +
           '<td class="num">'+drift+'</td><td class="note">'+esc(l.note || "")+'</td></tr>';
       });

@@ -214,6 +214,11 @@
   .load-bars .bar.acute { background:var(--accent); }
   .spark { width:100%; height:44px; display:block; }
   .note-inline { font-size:var(--fs-sm); color:var(--ink-soft); margin-top:8px; }
+  .dur-row { display:flex; align-items:center; gap:4px; }
+  .dur-row span { color:var(--ink-soft); font-weight:600; }
+  .adj-tag { display:inline-block; margin-left:4px; padding:0 7px; border-radius:20px; background:var(--amber-soft); color:var(--amber); font-size:11px; font-weight:700; vertical-align:1px; }
+  .adj-box { background:var(--amber-soft); color:var(--ink); border-radius:8px; padding:8px 10px; font-size:var(--fs-sm); margin:6px 0 4px; }
+  .adj-box b { color:var(--amber); }
   .today-box { margin-top:12px; padding:12px 14px; border-radius:9px; background:var(--accent-soft); color:var(--ink); font-size:var(--fs-sm); }
   .today-box b { color:var(--accent); }
   .profile-item { border:1px solid var(--line); border-radius:9px; padding:12px 14px; margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -934,6 +939,8 @@
   function dayDiff(a,b){ return Math.round((b-a)/86400000); }
   // 월요일로 맞춘 시작일 기준, 대회일이 속한 주까지 포함한 달력 주수
   function calWeeks(start, date){ return Math.floor(dayDiff(start,date)/7)+1; }
+  function fmtMinSec(min){ if(min==null) return "-"; var t=Math.round(min*60), h=Math.floor(t/3600), m=Math.floor(t%3600/60), sc=t%60; return (h? h+":"+pad2(m) : m)+":"+pad2(sc); }
+  function actualPaceSec(l){ return (l && l.ran && l.distance>0 && l.duration>0) ? l.duration*60/l.distance : null; }
   function fmtDur(min){ min=Math.round(min); if(min<60) return min+"분"; var h=Math.floor(min/60), m=min%60; return h+"시간"+(m?(" "+m+"분"):""); }
 
   // ---------- Level model ----------
@@ -1276,7 +1283,7 @@
       var fp = d.event ? null : fastPartPace(d.session, s, macro);
       var txt = d.session + (pc ? ' · '+fmtPace(pc)+'/km' : '') + (fp ? ' ('+(d.session.indexOf("후반")>=0 ? "후반 구간" : "빠른 구간")+' '+fmtPace(fp)+'/km)' : '');
       if(!d.event && d.session.indexOf("롱런")>=0 && d.session.indexOf("보급")<0 && mins!=null && mins>=90) txt += ' · 보급 연습';
-      return { active:d.active, session:txt, km:d.km, pace:pc, min:mins, event:d.event };
+      return { active:d.active, session:txt, raw:d.session, km:d.km, pace:pc, min:mins, event:d.event };
     });
     out.hardAdjacent = days.hardAdjacent; out.backToBack = days.backToBack; out.keyMerged = days.keyMerged;
     return out;
@@ -1285,8 +1292,128 @@
     if(s.goal==="half2full") return [{date:parseDate(s.halfDate), macro:"Half"},{date:parseDate(s.raceDate), macro:"Full"}];
     return [{date:parseDate(s.raceDate), macro: GOAL_MACRO[s.goal]||"Half"}];
   }
-  // 한 주의 요일별(월~일) 계획. 대회가 든 주는 대회·전날·대회 후를 날짜 기준으로 덮어쓴다.
+  // 한 주의 요일별 계획 + 최근 기록을 반영한 앞으로 7일 조정
   function buildWeekDays(i, w, s, built){
+    return adaptWeek(planWeekDays(i, w, s, built), addDays(built.start, i*7), s, built, w);
+  }
+
+  // ---------- 기록 기반 자동 조정 ----------
+  // 실제로 뛴 거리·체감 강도와 컨디션 기록을 보고 "오늘부터 7일" 계획만 조정한다. 지난 날짜와 저장된 설정은 바꾸지 않는다.
+  // 원칙: 밀린 훈련은 몰아서 채우지 않는다 / 통증 신호가 가장 우선 / 강도를 먼저 낮추고 그다음 거리를 줄인다.
+  var HARD_WORDS = ["인터벌","tempo","템포","threshold","mp ","mp)","레이스페이스","vo2max","반복주","지속주","날카로운","목표 속도","목표페이스"];
+  function isLongLabel(l){ return l.indexOf("롱런")===0; }
+  function isHardLabel(l){ if(isLongLabel(l)) return true; var low=(l+" ").toLowerCase(); return HARD_WORDS.some(function(k){ return low.indexOf(k)>=0; }); }
+  function plannedDayOn(dateStr, s, built){
+    var dt = parseDate(dateStr), idx = Math.floor(dayDiff(built.start, dt)/7);
+    if(idx<0 || idx>=built.schedule.length) return null;
+    return planWeekDays(idx, built.schedule[idx], s, built)[dayDiff(addDays(built.start, idx*7), dt)];
+  }
+  function adaptContext(s, built){
+    var d = getActiveData(), logs = d.logs, today = new Date(), todayStr = toDateStr(today);
+    var from14 = toDateStr(addDays(today,-13)), from3 = toDateStr(addDays(today,-2)), from2 = toDateStr(addDays(today,-1));
+    var recent = Object.keys(logs).filter(function(dt){ return dt>=from14 && dt<=todayStr; }).sort();
+    if(!recent.length) return null;
+    var ctx = { reasons:[], pain:false, painStrong:false, tired:false, acwrHigh:false, volFactor:1, longCap:null, lmax:null };
+    // 1) 통증
+    recent.forEach(function(dt){
+      var l = logs[dt];
+      if(dt>=from3 && (l.painrun || l.soreness)) ctx.pain = true;
+      if(dt>=from2 && l.painrun) ctx.painStrong = true;
+    });
+    if(ctx.pain) ctx.reasons.push(ctx.painStrong ? "최근 달리는 중 통증이 늘었다고 기록했습니다" : "최근 근육통·통증을 기록했습니다");
+    // 2) 피로·회복 (오늘 또는 어제 기록)
+    var tiredWhy = [];
+    var latest = recent.filter(function(dt){ return dt>=from2 && (logs[dt].fatigue!=null || logs[dt].sleep!=null || logs[dt].rhr!=null); }).pop();
+    if(latest){
+      var l = logs[latest], cf = computeFlags(latest);
+      var rec = cf ? cf.flags.filter(function(f){ return f.indexOf("안정시")>=0 || f.indexOf("수면")>=0; }) : [];
+      if(l.fatigue!=null && l.fatigue>=8) tiredWhy.push("피로도 "+l.fatigue+"/10");
+      else if(l.fatigue!=null && l.fatigue>=7 && rec.length) tiredWhy.push("피로도 "+l.fatigue+"/10과 "+(rec[0].indexOf("수면")>=0?"수면 부족":"안정시 심박 상승"));
+      else if(rec.length>=2) tiredWhy.push("수면 부족과 안정시 심박 상승");
+    }
+    recent.filter(function(dt){ return dt>=from3; }).forEach(function(dt){
+      var l = logs[dt];
+      if(!l.ran || l.rpe==null) return;
+      var pd = plannedDayOn(dt, s, built);
+      var easyPlanned = pd && pd.active && !isHardLabel(pd.raw || pd.session);
+      if(l.rpe>=9 || (easyPlanned && l.rpe>=7)) tiredWhy.push(fmtDateShort(parseDate(dt))+" 러닝 체감 강도 RPE "+l.rpe+(easyPlanned?"(이지 계획)":""));
+    });
+    if(tiredWhy.length){ ctx.tired = true; ctx.reasons.push("회복 신호: "+tiredWhy.join(", ")); }
+    // 3) 부하 급증
+    var ac = computeACWR(toDateStr(addDays(today,1)));
+    if(ac.value!=null && ac.value>1.5){ ctx.acwrHigh = true; ctx.reasons.push("최근 7일 부하가 평소보다 크게 늘었습니다(ACWR "+ac.value.toFixed(2)+")"); }
+    // 4) 실제로 뛴 거리 (러닝 기록이 있을 때만)
+    var ranDates = recent.filter(function(dt){ return logs[dt].ran && logs[dt].distance>0; });
+    if(ranDates.length){
+      var planned7 = 0, actual7 = 0;
+      for(var k=1;k<=7;k++){
+        var dt = toDateStr(addDays(today,-k));
+        if(dt < s.startDate) continue;
+        var pd = plannedDayOn(dt, s, built);
+        if(pd && pd.active && !pd.event) planned7 += pd.km;
+        var lg = logs[dt];
+        if(lg && lg.ran && lg.distance) actual7 += lg.distance;
+      }
+      if(planned7>=8 && actual7 < planned7*0.7){
+        ctx.volFactor = Math.max(0.6, Math.min(1, actual7*1.25/planned7));
+        ctx.reasons.push("지난 7일 실제로 "+Math.round(actual7*10)/10+"km를 달려 계획("+Math.round(planned7)+"km)보다 적었습니다. 밀린 거리는 몰아서 채우지 않습니다");
+      }
+      ctx.lmax = Math.max.apply(null, ranDates.map(function(dt){ return logs[dt].distance; }));
+      ctx.longCap = ctx.lmax*1.1 + 1;
+    }
+    // 앞으로 7일의 계획을 날짜별로 정한다 (오늘 이미 뛰었으면 내일부터)
+    var tl = logs[todayStr], start = (tl && tl.ran) ? addDays(today,1) : today;
+    var floor = MIN_EASY_KM[s.level] || 4;
+    var dec = {}, k2 = 0, tiredUsed = false, acwrUsed = false, longCapUsed = false;
+    for(var j=0;j<7;j++){
+      var dts = toDateStr(addDays(start,j));
+      var p = plannedDayOn(dts, s, built);
+      if(!p || !p.active || p.event) continue;
+      var label = p.raw || p.session, km = p.km, why = [];
+      if(ctx.pain && k2<2){
+        if(ctx.painStrong && k2===0) dec[dts] = { off:true, why:["통증 기록"] };
+        else dec[dts] = { label:"회복 조깅 (통증이 없을 때만, 짧게)", km:Math.min(km, floor), why:["통증 기록"] };
+        k2++; continue;
+      }
+      if(ctx.tired && !tiredUsed && k2<3 && isHardLabel(label)){
+        label = isLongLabel(label) ? "롱런 (이지, 거리 줄임)" : "이지 러닝 (강도 낮춤)"; km *= 0.8; tiredUsed = true; why.push("회복 신호");
+      } else if(ctx.tired && k2===0){ km *= 0.85; why.push("회복 신호"); }
+      if(ctx.acwrHigh){
+        km *= 0.85; why.push("부하 급증");
+        if(!acwrUsed && isHardLabel(label) && !isLongLabel(label)){ label = "이지 러닝 (강도 낮춤)"; acwrUsed = true; }
+      }
+      if(ctx.volFactor<1){ km *= ctx.volFactor; why.push("실제 달린 거리"); }
+      if(ctx.longCap && isLongLabel(label) && km > ctx.longCap+0.3){ km = ctx.longCap; longCapUsed = true; why.push("최근 최장 "+Math.round(ctx.lmax*10)/10+"km 기준"); }
+      km = Math.max(km, Math.min(p.km, floor));
+      if(why.length) dec[dts] = { label:label, km:km, why:why };
+      k2++;
+    }
+    if(longCapUsed) ctx.reasons.push("최근 2주 가장 길게 뛴 거리가 "+Math.round(ctx.lmax*10)/10+"km라 롱런을 한 번에 많이 늘리지 않도록 "+Math.round(ctx.longCap*10)/10+"km까지로 제한했습니다");
+    ctx.dec = dec;
+    return Object.keys(dec).length ? ctx : null;
+  }
+  function adaptWeek(days, weekStart, s, built, w){
+    var today = new Date(), todayStr = toDateStr(today);
+    if(toDateStr(addDays(weekStart,6)) < todayStr || toDateStr(weekStart) > toDateStr(addDays(today,7))) return days;
+    var ctx = adaptContext(s, built);
+    if(!ctx) return days;
+    var out = days.slice(), any = false;
+    out.hardAdjacent = days.hardAdjacent; out.backToBack = days.backToBack; out.keyMerged = days.keyMerged;
+    for(var i=0;i<7;i++){
+      var dec = ctx.dec[toDateStr(addDays(weekStart,i))];
+      if(!dec) continue;
+      var orig = { session: days[i].session, km: days[i].km };
+      var nd = dec.off ? { active:false, session:"휴식 (통증 확인 — 하루 쉬고 다음 날 몸 상태로 판단)", km:0 }
+                       : withPaces([{ active:true, session:dec.label, km:dec.km }], s, w.macro)[0];
+      nd.adjusted = dec.why; nd.original = orig;
+      out[i] = nd; any = true;
+    }
+    if(any) out.adaptReasons = ctx.reasons;
+    return out;
+  }
+
+  // 한 주의 요일별(월~일) 계획. 대회가 든 주는 대회·전날·대회 후를 날짜 기준으로 덮어쓴다.
+  function planWeekDays(i, w, s, built){
     var pattern = getWeekPattern(i);
     var days = assignDaySessions(w.block, pattern, w.volume, s.level, w.longRun, w.macro);
     var weekStart = addDays(built.start, i*7);
@@ -1655,6 +1782,7 @@
       html += '<div class="weekhead">';
       html += '<div class="weekhead-top"><span class="wk">'+(i+1)+'주차'+(isCurrent?'<span class="now-tag">이번 주</span>':'')+'</span><span class="dates">'+fmtDateShort(weekStart)+' – '+fmtDateShort(weekEnd)+'</span></div>';
       html += '<div class="weekhead-meta"><span class="blocktag '+w.block+'">'+BLOCK_LABEL[w.block]+'</span>'+(w.recovery?'<span class="blocktag Taper">회복·점검 주</span>':'')+'<span>주간 '+Math.round(actualTotal)+'km'+(adjustedUp?' (훈련 요일 수에 맞춰 '+Math.round(w.volume)+'km에서 조정)':'')+'</span><span>쉬움:중간:힘듦 = '+intensityRatio(w.block,s.level)+'</span></div>';
+      if(days.adaptReasons) html += '<div class="adj-box"><b>최근 기록을 반영해 앞으로 일정을 조정했습니다.</b><ul style="margin:4px 0 0; padding-left:18px;">'+days.adaptReasons.map(function(r){ return '<li>'+r+'</li>'; }).join("")+'</ul></div>';
       if(days.backToBack) html += '<div class="week-note">롱런 앞뒤로 붙은 날은 회복을 위해 짧은 이지 러닝으로 잡았습니다'+(days.keyMerged?'. 강도 훈련을 둘 날이 없어 이번 주 강도 자극은 롱런 후반에 넣었습니다':'')+'. 가능하면 훈련일 사이에 하루씩 쉬는 날을 두세요.</div>';
       if(days.hardAdjacent) html += '<div class="week-note warn">⚠ 롱런과 핵심 훈련이 이틀 연속으로 붙어 있습니다. 가능하면 요일을 바꿔 사이에 하루를 두세요.</div>';
       html += '<div class="week-note">'+STRENGTH_BY_BLOCK[w.block]+'</div>';
@@ -1673,7 +1801,7 @@
         var logged = !!log && (log.sleep!=null || log.ran);
         var beforeStart = dateStr < s.startDate;
         html += '<details class="dayrow'+(ds.active?'':' rest')+'" id="day-'+dateStr+'">';
-        html += '<summary><span class="dname">'+DAY_LABELS[widx]+'</span><span class="dsession">'+ds.session+(dateStr===todayStr?' · <b>오늘</b>':'')+(beforeStart?' <span style="opacity:.55;">(시작 전)</span>':'')+' <span class="ddate">'+fmtDateShort(dateObj)+'</span></span>';
+        html += '<summary><span class="dname">'+DAY_LABELS[widx]+'</span><span class="dsession">'+ds.session+(ds.adjusted?'<span class="adj-tag">조정</span>':'')+(dateStr===todayStr?' · <b>오늘</b>':'')+(beforeStart?' <span style="opacity:.55;">(시작 전)</span>':'')+' <span class="ddate">'+fmtDateShort(dateObj)+'</span></span>';
         if(ds.active) html += '<span class="dkm">'+Math.round(ds.km*10)/10+'km'+(ds.min?' · '+fmtDur(ds.min):'')+'</span>';
         html += '<span class="status-dot'+(logged?' logged':'')+'"></span></summary>';
         html += renderDayForm(dateStr, ds, log);
@@ -1690,6 +1818,7 @@
     var female = prof && prof.gender==="female";
     function v(x){ return x!=null ? x : ''; }
     var html = '<div class="dayform" data-date="'+dateStr+'">';
+    if(ds.adjusted) html += '<div class="adj-box"><b>계획 조정</b> ('+ds.adjusted.join(", ")+')<br>원래 계획: '+ds.original.session+', '+Math.round(ds.original.km*10)/10+'km</div>';
     html += '<div class="subtitle">회복 상태</div>';
     html += '<div class="grid3">';
     html += '<div class="fmini"><label>수면(h)</label><input type="number" step="0.5" class="f-sleep" value="'+v(log.sleep)+'"></div>';
@@ -1708,8 +1837,11 @@
     html += '<label class="checkline"><input type="checkbox" class="f-ran" '+(log.ran?'checked':'')+'> 오늘 뛰었어요</label>';
     html += '<div class="grid2">';
     html += '<div class="fmini"><label>실제 거리(km)</label><input type="number" step="0.1" class="f-distance" value="'+v(log.distance)+'"></div>';
-    html += '<div class="fmini"><label>소요시간(분)</label><input type="number" class="f-duration" value="'+v(log.duration)+'"></div>';
+    var dMin = log.duration!=null ? Math.floor(Math.round(log.duration*60)/60) : null, dSec = log.duration!=null ? Math.round(log.duration*60)%60 : null;
+    html += '<div class="fmini"><label>소요시간 (분 : 초)</label><div class="dur-row"><input type="number" min="0" inputmode="numeric" class="f-dmin" placeholder="분" aria-label="소요시간 분" value="'+v(dMin)+'"><span>:</span><input type="number" min="0" max="59" inputmode="numeric" class="f-dsec" placeholder="초" aria-label="소요시간 초" value="'+v(dSec)+'"></div></div>';
     html += '</div>';
+    var ap = actualPaceSec(log);
+    if(ap) html += '<p class="note-inline" style="margin:6px 0 0;">실제 페이스 <b class="mono">'+fmtPace(ap)+'/km</b>'+(ds.active && ds.pace ? ' · 계획 '+fmtPace(ds.pace)+'/km' : '')+'</p>';
     html += '<div class="grid2" style="margin-top:8px;">';
     html += '<div class="fmini"><label>평균 심박수</label><input type="number" class="f-avghr" value="'+v(log.avgHR)+'"></div>';
     html += '<div class="fmini"><label>체감 강도 RPE (1-10)</label><input type="number" min="1" max="10" class="f-rpe" value="'+v(log.rpe)+'"></div>';
@@ -1753,7 +1885,9 @@
       function num(sel){ var el=form.querySelector(sel); if(!el) return null; var x=parseFloat(el.value); return isNaN(x)?null:x; }
       function chk(sel){ var el=form.querySelector(sel); return el ? el.checked : false; }
       var ran = chk(".f-ran");
-      var duration = num(".f-duration"), rpe = num(".f-rpe");
+      var dmin = num(".f-dmin"), dsec = num(".f-dsec"), rpe = num(".f-rpe");
+      if(dsec!=null && (dsec<0 || dsec>=60)){ notify("초는 0~59 사이로 입력하세요."); return; }
+      var duration = (dmin==null && dsec==null) ? null : Math.round(((dmin||0) + (dsec||0)/60)*1000)/1000;
       var noteEl2 = form.querySelector(".f-note");
       d.logs[dateStr] = {
         sleep:num(".f-sleep"), rhr:num(".f-rhr"), fatigue:num(".f-fatigue"), motiv:num(".f-motiv"), calf:num(".f-calf"),
@@ -1908,7 +2042,14 @@
     sessEl.innerHTML = "";
     var sessB = document.createElement("b"); sessB.textContent = "오늘 할 일 ";
     sessEl.appendChild(sessB);
-    sessEl.appendChild(document.createTextNode(todaysSession.active ? todaysSession.session+" ("+Math.round(todaysSession.km*10)/10+"km"+(todaysSession.min?" · "+fmtDur(todaysSession.min):"")+")" : "휴식일입니다."));
+    sessEl.appendChild(document.createTextNode(todaysSession.active ? todaysSession.session+" ("+Math.round(todaysSession.km*10)/10+"km"+(todaysSession.min?" · "+fmtDur(todaysSession.min):"")+")" : (todaysSession.adjusted ? todaysSession.session : "휴식일입니다.")));
+    if(todaysSession.adjusted){
+      var adj = document.createElement("div"); adj.className = "adj-box"; adj.style.marginTop = "8px";
+      var ab = document.createElement("b"); ab.textContent = "최근 기록을 반영해 조정했습니다 ";
+      adj.appendChild(ab);
+      adj.appendChild(document.createTextNode("("+todaysSession.adjusted.join(", ")+"). 원래 계획: "+todaysSession.original.session+", "+Math.round(todaysSession.original.km*10)/10+"km"));
+      sessEl.appendChild(adj);
+    }
 
     var lastDate = Object.keys(d.logs).sort().reverse()[0];
     var result = lastDate ? computeFlags(lastDate) : null;
@@ -1946,7 +2087,7 @@
       tbl.innerHTML = '<tbody><tr><td style="padding:16px 6px; color:var(--ink-soft);">아직 저장된 기록이 없습니다. 프로그램 탭에서 날짜를 눌러 기록을 저장해 보세요.</td></tr></tbody>';
       return;
     }
-    var html = '<thead><tr><th>날짜</th><th>수면</th><th>피로</th><th>의욕</th><th>통증·반응</th><th>러닝</th><th class="num">거리</th><th class="num">RPE</th><th class="num">부하</th><th class="num">HR변화</th></tr></thead><tbody>';
+    var html = '<thead><tr><th>날짜</th><th>수면</th><th>피로</th><th>의욕</th><th>통증·반응</th><th>러닝</th><th class="num">거리</th><th class="num">시간</th><th class="num">페이스</th><th class="num">RPE</th><th class="num">부하</th><th class="num">HR변화</th></tr></thead><tbody>';
     allDates.forEach(function(dt){
       var l = d.logs[dt];
       var pain = [l.soreness?'근육통':'', l.painrun?'운동중':'', l.stiff?'뻣뻣함':''].filter(Boolean).join('·') || '-';
@@ -1959,6 +2100,8 @@
         '<td>'+pain+'</td>' +
         '<td>'+(l.ran?'✓':'-')+'</td>' +
         '<td class="num">'+(l.distance!=null?l.distance+'km':'-')+'</td>' +
+        '<td class="num mono">'+(l.duration!=null?fmtMinSec(l.duration):'-')+'</td>' +
+        '<td class="num mono">'+(actualPaceSec(l)?fmtPace(actualPaceSec(l)):'-')+'</td>' +
         '<td class="num">'+(l.rpe!=null?l.rpe:'-')+'</td>' +
         '<td class="num">'+(l.load?Math.round(l.load):'-')+'</td>' +
         '<td class="num">'+drift+'</td>' +
